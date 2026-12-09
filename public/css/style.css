@@ -408,3 +408,25 @@ body.typewriter .site-header {
   padding-top: 1.5rem;
   padding-bottom: 3rem;
 }
+
+/* ---------------------------------------------------- visit count */
+
+/* 숫자를 읽어오기 전과 차단된 경우는 자리만 차지도록 아예 안 보인다. */
+.visit-count {
+  display: none;
+  margin-bottom: var(--gutter);
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--dos-fg);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.visit-count.is-ready {
+  display: block;
+}
+
+.visit-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

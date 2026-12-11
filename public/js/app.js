@@ -31,7 +31,8 @@
     {
       name: 'Vector DB',
       children: [
-        { name: '1. 벡터 DB란 무엇인가', file: 'vectordb/20261211.html' }
+        { name: '1. 벡터 DB란 무엇인가', file: 'vectordb/20261211.html' },
+        { name: '2. 인덱스 — IVF 와 HNSW', file: 'vectordb/20261211-2.html' }
       ]
     },
     {

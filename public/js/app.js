@@ -32,7 +32,9 @@
       name: 'Vector DB',
       children: [
         { name: '1. 벡터 DB란 무엇인가', file: 'vectordb/20261211.html' },
-        { name: '2. 인덱스 — IVF 와 HNSW', file: 'vectordb/20261211-2.html' }
+        { name: '2. 인덱스가 왜 필요한가', file: 'vectordb/20261221.html' },
+        { name: '3. IVF — 구역으로 나누기', file: 'vectordb/20261221-2.html' },
+        { name: '4. HNSW — 그래프로 걷기', file: 'vectordb/20261221-3.html' }
       ]
     },
     {

@@ -1,0 +1,92 @@
+<div class="container my-2 readable">
+
+<style>
+.vd-fig { margin: 1.6rem 0; text-align: center; }
+.vd-fig svg { max-width: 100%; height: auto; }
+.vd-fig svg text { font-family: 'DOS', monospace; }
+.vd-row { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
+.vd-cap { font-size: 0.85rem; margin-top: 0.5rem; }
+</style>
+
+<p>앞 글에서 전부 비교하지 않기로 했다. 그럼 무엇만 볼지 골라야 한다. IVF가 고르는 방식은 <strong>미리 묶어두고 관련 있어 보이는 묶음만 여는 것</strong>이다.</p>
+
+<h3>도서관에서 책 찾기</h3>
+<p>책 100만 권이 창고에 아무렇게나 쌓여 있으면 한 권 찾는 데 다 뒤져야 한다. 그런데 도서관은 그렇게 안 돼 있다. 분야별로 서가가 나뉘어 있어서, 요리책을 찾으면 요리 서가만 본다.</p>
+<p>IVF가 하는 일이 이것이다. 다만 벡터에는 &quot;분야&quot;라는 게 적혀 있지 않으니, <strong>직접 만들어야 한다.</strong></p>
+
+<h3>분야를 직접 만든다</h3>
+<p>인덱스를 만들 때 <strong>k-means</strong>라는 걸 돌린다. 점들이 몰려 있는 자리를 몇 군데 찾아서 그 자리의 대표점을 잡아주는 방법이다. 이 대표점을 <strong>중심점</strong>이라고 하고, 몇 개를 잡을지가 <code>nlist</code>다.</p>
+<p>중심점이 정해지면 모든 벡터를 가장 가까운 중심에 배정한다. 공간이 구역으로 나뉜다.</p>
+
+<div class="vd-fig">
+  <svg viewBox="0 0 300 206" width="300" role="img" xmlns="http://www.w3.org/2000/svg"><title>IVF 가 공간을 구역으로 나누고 각 구역에 중심점을 둔 그림</title><defs><marker id="iv0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill: currentColor"/></marker></defs><polygon points="10.0,10.0 114.8,10.0 122.9,87.1 10.0,128.0" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="114.8,10.0 264.2,10.0 194.1,101.2 155.0,111.3 122.9,87.1" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="264.2,10.0 290.0,10.0 290.0,183.4 194.1,101.2" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="147.3,196.0 10.0,196.0 10.0,128.0 122.9,87.1 155.0,111.3" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="290.0,183.4 290.0,196.0 147.3,196.0 155.0,111.3 194.1,101.2" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><circle cx="48.0" cy="40.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="74.0" cy="70.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="55.0" cy="78.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="82.0" cy="44.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="40.0" cy="64.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="160.0" cy="34.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="190.0" cy="58.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="172.0" cy="66.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="200.0" cy="30.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="248.0" cy="92.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="266.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="238.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="82.0" cy="140.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="110.0" cy="164.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="90.0" cy="170.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="70.0" cy="132.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="196.0" cy="150.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="216.0" cy="174.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="224.0" cy="146.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="188.0" cy="176.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="130.0" cy="96.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="150.0" cy="112.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="118.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><line x1="58.0" y1="56.0" x2="66.0" y2="56.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="62.0" y1="52.0" x2="62.0" y2="60.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="172.0" y1="44.0" x2="180.0" y2="44.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="176.0" y1="40.0" x2="176.0" y2="48.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="250.0" y1="104.0" x2="258.0" y2="104.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="254.0" y1="100.0" x2="254.0" y2="108.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="92.0" y1="150.0" x2="100.0" y2="150.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="96.0" y1="146.0" x2="96.0" y2="154.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="202.0" y1="160.0" x2="210.0" y2="160.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="206.0" y1="156.0" x2="206.0" y2="164.0" style="stroke: currentColor" stroke-width="1.4"/></svg>
+  <div class="vd-cap">십자가가 중심점. 각 점은 가장 가까운 중심에 속한다</div>
+</div>
+
+<p>여기까지가 인덱스를 <em>만드는</em> 과정이다. 검색하기 전에 미리 해둔다.</p>
+
+<h3>검색은 두 단계</h3>
+<p>질의가 들어오면 이렇게 한다.</p>
+<p>
+  &#x00B7; 먼저 <strong>중심점들과만</strong> 비교해서 가까운 구역을 고른다<br>
+  &#x00B7; 고른 구역 안의 벡터만 실제로 비교한다
+</p>
+<p>몇 개 구역을 열지가 <code>nprobe</code>다. 숫자를 하나씩 넣어보자. 벡터가 100만 개 있고 구역을 1000개로 나눴다고 하자.</p>
+
+<pre>
+구역 하나에 평균 1,000개
+</pre>
+
+<p>구역 하나만 열면 중심 비교 1000번에 구역 안 비교 1000번, 합쳐서 2000번이다. 100만 번과 비교하면 500배 적다.</p>
+
+<pre>
+nprobe = 1     1,000 + 1,000           =   2,000
+nprobe = 10    1,000 + 10 x 1,000      =  11,000
+</pre>
+
+<p>열 개를 열어도 11,000번이다. 여전히 전수의 1퍼센트가 조금 넘는 수준이다.</p>
+<p>참고로 <code>nlist</code>는 데이터 개수의 제곱근 근처로 잡는 것이 흔한 출발점이다. 100만 개면 1000이다.</p>
+
+<h3>그런데 경계에서 놓친다</h3>
+<p>여기에 함정이 있다. 질의가 <strong>구역 경계 근처에 떨어지면</strong> 어떻게 되는가.</p>
+
+<div class="vd-fig">
+  <div class="vd-row"><svg viewBox="0 0 300 206" width="300" role="img" xmlns="http://www.w3.org/2000/svg"><title>nprobe 가 1이면 옆 구역에 있는 진짜 최근접을 놓치는 그림</title><defs><marker id="iv1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill: currentColor"/></marker></defs><polygon points="10.0,10.0 114.8,10.0 122.9,87.1 10.0,128.0" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="114.8,10.0 264.2,10.0 194.1,101.2 155.0,111.3 122.9,87.1" fill="none" style="stroke: currentColor; opacity: .5" stroke-width="1"/><polygon points="264.2,10.0 290.0,10.0 290.0,183.4 194.1,101.2" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="147.3,196.0 10.0,196.0 10.0,128.0 122.9,87.1 155.0,111.3" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="290.0,183.4 290.0,196.0 147.3,196.0 155.0,111.3 194.1,101.2" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><circle cx="48.0" cy="40.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="74.0" cy="70.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="55.0" cy="78.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="82.0" cy="44.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="40.0" cy="64.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="160.0" cy="34.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="190.0" cy="58.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="172.0" cy="66.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="200.0" cy="30.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="248.0" cy="92.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="266.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="238.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="82.0" cy="140.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="110.0" cy="164.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="90.0" cy="170.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="70.0" cy="132.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="196.0" cy="150.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="216.0" cy="174.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="224.0" cy="146.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="188.0" cy="176.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="130.0" cy="96.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="150.0" cy="112.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="118.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><line x1="58.0" y1="56.0" x2="66.0" y2="56.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="62.0" y1="52.0" x2="62.0" y2="60.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="172.0" y1="44.0" x2="180.0" y2="44.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="176.0" y1="40.0" x2="176.0" y2="48.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="250.0" y1="104.0" x2="258.0" y2="104.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="254.0" y1="100.0" x2="254.0" y2="108.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="92.0" y1="150.0" x2="100.0" y2="150.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="96.0" y1="146.0" x2="96.0" y2="154.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="202.0" y1="160.0" x2="210.0" y2="160.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="206.0" y1="156.0" x2="206.0" y2="164.0" style="stroke: currentColor" stroke-width="1.4"/><circle cx="130.0" cy="96.0" r="6" fill="none" style="stroke: currentColor" stroke-width="1.4"/><text x="139.0" y="100.0" style="fill: currentColor" font-size="10" text-anchor="start">진짜 1등</text><circle cx="138.0" cy="88.0" r="4.5" fill="none" style="stroke: currentColor" stroke-width="2"/><text x="138.0" y="79.0" style="fill: currentColor" font-size="10" text-anchor="middle">질의</text></svg><svg viewBox="0 0 300 206" width="300" role="img" xmlns="http://www.w3.org/2000/svg"><title>nprobe 를 3으로 올려 이웃 구역까지 열어보면 찾아내는 그림</title><defs><marker id="iv3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill: currentColor"/></marker></defs><polygon points="10.0,10.0 114.8,10.0 122.9,87.1 10.0,128.0" fill="none" style="stroke: currentColor; opacity: .5" stroke-width="1"/><polygon points="114.8,10.0 264.2,10.0 194.1,101.2 155.0,111.3 122.9,87.1" fill="none" style="stroke: currentColor; opacity: .5" stroke-width="1"/><polygon points="264.2,10.0 290.0,10.0 290.0,183.4 194.1,101.2" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><polygon points="147.3,196.0 10.0,196.0 10.0,128.0 122.9,87.1 155.0,111.3" fill="none" style="stroke: currentColor; opacity: .5" stroke-width="1"/><polygon points="290.0,183.4 290.0,196.0 147.3,196.0 155.0,111.3 194.1,101.2" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1" stroke-dasharray="3 3"/><circle cx="48.0" cy="40.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="74.0" cy="70.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="55.0" cy="78.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="82.0" cy="44.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="40.0" cy="64.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="160.0" cy="34.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="190.0" cy="58.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="172.0" cy="66.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="200.0" cy="30.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="248.0" cy="92.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="266.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="238.0" cy="118.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="82.0" cy="140.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="110.0" cy="164.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="90.0" cy="170.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="70.0" cy="132.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="196.0" cy="150.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="216.0" cy="174.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="224.0" cy="146.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="188.0" cy="176.0" r="2.4" fill="none" style="stroke: currentColor; opacity: .3" stroke-width="1"/><circle cx="130.0" cy="96.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="150.0" cy="112.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><circle cx="118.0" cy="118.0" r="2.4" fill="currentColor" style="stroke: currentColor" stroke-width="1"/><line x1="58.0" y1="56.0" x2="66.0" y2="56.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="62.0" y1="52.0" x2="62.0" y2="60.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="172.0" y1="44.0" x2="180.0" y2="44.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="176.0" y1="40.0" x2="176.0" y2="48.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="250.0" y1="104.0" x2="258.0" y2="104.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="254.0" y1="100.0" x2="254.0" y2="108.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="92.0" y1="150.0" x2="100.0" y2="150.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="96.0" y1="146.0" x2="96.0" y2="154.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="202.0" y1="160.0" x2="210.0" y2="160.0" style="stroke: currentColor" stroke-width="1.4"/><line x1="206.0" y1="156.0" x2="206.0" y2="164.0" style="stroke: currentColor" stroke-width="1.4"/><circle cx="130.0" cy="96.0" r="6" fill="none" style="stroke: currentColor" stroke-width="1.4"/><text x="139.0" y="100.0" style="fill: currentColor" font-size="10" text-anchor="start">진짜 1등</text><circle cx="138.0" cy="88.0" r="4.5" fill="none" style="stroke: currentColor" stroke-width="2"/><text x="138.0" y="79.0" style="fill: currentColor" font-size="10" text-anchor="middle">질의</text></svg></div>
+  <div class="vd-cap">왼쪽 : nprobe = 1 &nbsp;/&nbsp; 오른쪽 : nprobe = 3</div>
+</div>
+
+<p>왼쪽은 질의가 속한 구역 하나만 열었다. 그런데 <strong>진짜 가장 가까운 점이 옆 구역에 있다.</strong> 그 구역을 열지 않았으니 영원히 못 찾는다. 검색은 아무 문제 없이 끝나고, 틀린 답을 돌려준다.</p>
+<p>오른쪽은 <code>nprobe</code>를 3으로 올려 이웃 구역까지 열어본 경우다. 이제 찾아낸다.</p>
+<p>그래서 <code>nprobe</code>가 정확도와 속도를 맞바꾸는 손잡이가 된다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead>
+    <tr><th>nprobe</th><th>비교 횟수</th><th>전수 대비</th><th>경향</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>2,000</td><td>500배 적음</td><td>가장 빠르고 가장 많이 놓침</td></tr>
+    <tr><td>10</td><td>11,000</td><td>91배 적음</td><td>보통 출발점</td></tr>
+    <tr><td>50</td><td>51,000</td><td>20배 적음</td><td>-</td></tr>
+    <tr><td>100</td><td>101,000</td><td>10배 적음</td><td>느려지고 덜 놓침</td></tr>
+  </tbody>
+</table>
+
+<p>앞 글의 재현율이 여기서 손에 잡힌다. <strong>이 손잡이를 어디에 둘지가 곧 몇 퍼센트를 포기할지</strong>다. 정답은 없고 서비스가 정한다.</p>
+
+<h3>미리 학습이 필요하다는 점</h3>
+<p>IVF에는 한 가지 조건이 붙는다. 중심점을 구하려면 <strong>데이터를 먼저 봐야 한다.</strong> 일부를 뽑아 k-means를 돌리는 과정이고, 이걸 학습이라고 부른다.</p>
+<p>그래서 비어 있는 인덱스에 바로 넣을 수 없다. 그리고 나중에 데이터 성격이 크게 달라지면 중심점이 더 이상 맞지 않게 되어 다시 학습해야 한다.</p>
+
+<h3>여기까지 요약</h3>
+<p>
+  &#x00B7; 미리 k-means로 중심점 <code>nlist</code>개를 잡고 벡터를 배정해둔다<br>
+  &#x00B7; 검색은 중심점만 보고 구역을 고른 뒤, 그 안만 비교한다<br>
+  &#x00B7; 몇 구역을 열지가 <code>nprobe</code><br>
+  &#x00B7; 질의가 경계에 걸리면 옆 구역의 진짜 1등을 놓친다<br>
+  &#x00B7; <code>nprobe</code>를 올리면 덜 놓치고 느려진다<br>
+  &#x00B7; 쓰기 전에 학습이 필요하다
+</p>
+
+<h3>다음</h3>
+<p>IVF는 공간을 잘라서 범위를 좁혔다. 다음 글의 HNSW는 자르지 않는다. <strong>점들을 서로 이어놓고 걸어서</strong> 찾아간다.</p>
+</div>

@@ -226,9 +226,13 @@
     bindSidebarToggle();
     showHome();
 
-    var retrospective = document.getElementById('retrospective');
-    if (retrospective) {
-      retrospective.addEventListener('click', showHome);
+    // 상단 About. 사이드바 목차에는 넣지 않고 헤더에서만 연다.
+    var about = document.getElementById('nav-about');
+    if (about) {
+      about.addEventListener('click', function () {
+        setActive(null);              // 사이드바 목차의 선택 표시를 지운다
+        loadContent('about.html', 'About');
+      });
     }
   }
 

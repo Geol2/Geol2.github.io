@@ -463,3 +463,62 @@ body.typewriter .site-header {
   justify-content: space-between;
   gap: 0.5rem;
 }
+
+/* ---------------------------------------------------- 연습문제 */
+
+/* 글 끝에 붙는 문제 묶음. 답은 접어두고 눌러서 펼친다. */
+.ex {
+  margin: 1.8rem 0 0.6rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--dos-fg);
+}
+
+.ex ol {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.ex > ol > li {
+  margin-bottom: 1.1rem;
+}
+
+.ex > ol > li:last-child {
+  margin-bottom: 0;
+}
+
+.ex details {
+  margin-top: 0.45rem;
+}
+
+.ex summary {
+  cursor: pointer;
+  display: list-item;
+}
+
+.ex .ex-a {
+  margin-top: 0.45rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--dos-fg);
+}
+
+.ex pre {
+  margin: 0.5rem 0;
+}
+
+/* 연습문제도 세 가지 색 체계를 따른다.
+   body.typewriter * 가 !important 로 색을 박으므로 같은 세기로 덮는다. */
+body.typewriter .ex {
+  border: 1px solid var(--mx-dim) !important;
+}
+
+body.typewriter .ex-h {
+  color: var(--mx-cool) !important;
+}
+
+body.typewriter .ex summary {
+  color: var(--mx-warm) !important;
+}
+
+body.typewriter .ex .ex-a {
+  border-left-color: var(--mx-dim) !important;
+}

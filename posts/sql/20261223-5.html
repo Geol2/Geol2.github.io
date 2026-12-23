@@ -1,0 +1,240 @@
+<div class="container my-2 readable">
+
+<p>사원 목록에 부서명을 같이 보여주려고 한다. 사원 테이블에는 부서<em>번호</em>만 있고 부서<em>명</em>은 부서 테이블에 있다. 두 테이블을 붙여야 한다. 이게 조인이다.</p>
+<p>이 글에서 쓰는 데이터는 사원 13명, 부서 4개다. 부서 40번(연구)에는 <strong>사원이 없다.</strong> 이 한 가지가 외부 조인을 설명하는 데 계속 쓰인다.</p>
+
+<h3>조인은 곱한 다음 걸러내는 것이다</h3>
+<p>조인을 처음 배울 때 "두 테이블을 옆으로 붙인다" 고 생각하기 쉬운데, 실제 개념은 다르다.</p>
+<p>먼저 <strong>모든 조합</strong>을 만든다. 사원 13 &times; 부서 4 = 52 행. 그다음 조건에 맞는 것만 남긴다.</p>
+
+<pre>
+SELECT COUNT(*) FROM emp, dept;                              -- 52
+SELECT COUNT(*) FROM emp e JOIN dept d ON e.deptno=d.deptno; -- 13
+</pre>
+
+<p>52 개 조합 중 사원의 부서번호와 부서의 부서번호가 같은 13 개만 남은 것이다. (실제 DBMS 는 52 개를 진짜로 만들지 않고 인덱스로 건너뛰지만, <strong>결과를 따질 때는 이 모델로 생각하면 틀리지 않는다.</strong>)</p>
+<p>그래서 <code>ON</code> 조건을 빠뜨리면 52 행이 그대로 나온다. 이걸 <strong>카티션 곱</strong>이라고 하고, 큰 테이블 둘에서 실수로 내면 서버가 멈춘다.</p>
+
+<h3>INNER JOIN : 양쪽에 다 있는 것만</h3>
+
+<pre>
+SELECT e.ename, d.dname
+  FROM emp e
+  JOIN dept d ON e.deptno = d.deptno;    -- 13행
+</pre>
+
+<p>13 행이다. 사원 수와 같다. 그런데 <strong>부서 40번(연구)은 결과에 없다.</strong> 거기 소속 사원이 없어서 짝지을 행이 없기 때문이다.</p>
+<p>"부서별 인원" 을 뽑는다면서 이걸 쓰면 <strong>인원 0 인 부서가 통째로 사라진다.</strong> 0 이 안 나오는 게 아니라 행 자체가 없다.</p>
+
+<h3>OUTER JOIN : 짝이 없어도 남긴다</h3>
+
+<pre>
+SELECT d.dname, COUNT(e.empno) AS 인원
+  FROM dept d
+  LEFT JOIN emp e ON d.deptno = e.deptno
+ GROUP BY d.dname;
+
+dname     인원
+------   ----
+개발        4
+경영지원      3
+연구         0      &lt;- 남았다
+영업         6
+</pre>
+
+<p><code>LEFT OUTER JOIN</code> 은 <strong>왼쪽(FROM 에 먼저 쓴) 테이블의 행을 전부 남긴다.</strong> 짝이 없으면 오른쪽 컬럼을 NULL 로 채운다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>종류</th><th>남기는 쪽</th><th>이 데이터에서</th></tr></thead>
+  <tbody>
+    <tr><td>INNER</td><td>양쪽 다 있는 것만</td><td>13행</td></tr>
+    <tr><td>LEFT (dept 기준)</td><td>왼쪽 전부</td><td><strong>14행</strong> (연구 포함)</td></tr>
+    <tr><td>RIGHT (emp 기준)</td><td>오른쪽 전부</td><td>13행</td></tr>
+    <tr><td>FULL OUTER</td><td>양쪽 전부</td><td>14행</td></tr>
+    <tr><td>CROSS</td><td>모든 조합</td><td>52행</td></tr>
+  </tbody>
+</table>
+
+<p>13 과 14 의 차이 한 줄이 <strong>사원 없는 부서</strong>다.</p>
+
+<h3>COUNT(*) 를 쓰면 0 이 1 이 된다</h3>
+<p>위 쿼리에서 <code>COUNT(e.empno)</code> 대신 <code>COUNT(*)</code> 를 쓰면 어떻게 되는가.</p>
+
+<pre>
+dname     COUNT(*)   COUNT(e.empno)
+------   --------   --------------
+개발            4          4
+경영지원          3          3
+연구             1          0        &lt;- 갈린다
+영업             6          6
+</pre>
+
+<p>연구 부서는 <strong>NULL 로 채워진 행이 한 줄 있다.</strong> <code>COUNT(*)</code> 는 행을 세므로 1 이고, <code>COUNT(e.empno)</code> 는 NULL 을 안 세므로 0 이다.</p>
+<p>외부 조인 뒤에 개수를 셀 때는 <strong>반드시 바깥쪽 테이블의 컬럼</strong>을 세야 한다. 이건 시험 문제이기 전에 실무에서 자주 내는 버그다.</p>
+
+<h3>외부 조인의 조건을 WHERE 에 쓰면 내부 조인이 된다</h3>
+<p>가장 중요한 함정이다.</p>
+
+<pre>
+-- (가) 조건을 WHERE 에
+SELECT ... FROM dept d LEFT JOIN emp e ON d.deptno = e.deptno
+ WHERE e.sal &gt; 0;                                        -- 13행
+
+-- (나) 조건을 ON 에
+SELECT ... FROM dept d LEFT JOIN emp e ON d.deptno = e.deptno
+                                      AND e.sal &gt; 0;     -- 14행
+</pre>
+
+<p>(가)는 14 행이 아니라 <strong>13 행</strong>이다. 왼쪽을 다 남기라고 했는데 연구 부서가 또 사라졌다.</p>
+<p>이유는 처리 순서다. 조인이 끝나면 연구 부서 행의 <code>e.sal</code> 은 NULL 이다. 그다음 <code>WHERE e.sal &gt; 0</code> 이 돌면 <code>NULL &gt; 0</code> 은 참이 아니므로 그 행이 걸러진다. <strong>애써 남긴 행을 WHERE 가 도로 지운 것이다.</strong></p>
+<p>(나)처럼 <code>ON</code> 에 두면 조인 조건의 일부가 되어, 안 맞으면 NULL 로 채우고 행은 남긴다.</p>
+<p>정리하면 이렇다.</p>
+<p>
+  &#x00B7; <strong>바깥쪽(남겨야 할 쪽)</strong> 테이블의 조건 &rarr; <code>WHERE</code> 에 써도 된다<br>
+  &#x00B7; <strong>안쪽(NULL 이 될 수 있는 쪽)</strong> 테이블의 조건 &rarr; <code>ON</code> 에 써야 한다
+</p>
+<p>예외가 하나 있다. <code>WHERE e.empno IS NULL</code> 은 <code>WHERE</code> 에 쓰는 게 맞다. 이건 <strong>짝이 없는 행만 골라내려는</strong> 의도이기 때문이다.</p>
+
+<pre>
+-- 사원이 한 명도 없는 부서 찾기
+SELECT d.dname
+  FROM dept d LEFT JOIN emp e ON d.deptno = e.deptno
+ WHERE e.empno IS NULL;
+</pre>
+
+<h3>셀프 조인 : 같은 테이블을 두 번</h3>
+<p>사원 테이블에 상사의 사번(<code>mgr</code>)이 들어 있다. 상사 <em>이름</em>을 같이 보려면 사원 테이블을 자기 자신과 조인한다.</p>
+
+<pre>
+SELECT e.ename AS 사원, m.ename AS 상사
+  FROM emp e
+  LEFT JOIN emp m ON e.mgr = m.empno;
+
+사원      상사
+-----    -----
+SMITH    FORD
+ALLEN    BLAKE
+JONES    KING
+KING     (null)     &lt;- 사장은 상사가 없다
+</pre>
+
+<p>같은 테이블이므로 <strong>별칭을 반드시 붙여야</strong> 어느 쪽인지 구분된다. 그리고 여기서 <code>INNER JOIN</code> 을 쓰면 상사가 없는 KING 이 빠진다. 사장이 사원 목록에서 사라지는 것이다.</p>
+
+<h3>표준 조인 문법 세 가지</h3>
+
+<pre>
+-- 1) ON  : 가장 자유롭다. 컬럼명이 달라도 되고 조건을 여러 개 걸 수 있다
+FROM emp e JOIN dept d ON e.deptno = d.deptno
+
+-- 2) USING : 컬럼명이 같을 때만. 별칭을 붙이면 안 된다
+FROM emp JOIN dept USING (deptno)
+
+-- 3) NATURAL JOIN : 같은 이름의 컬럼을 알아서 다 찾아 붙인다
+FROM emp NATURAL JOIN dept
+</pre>
+
+<p><code>NATURAL JOIN</code> 은 편해 보이지만 위험하다. 나중에 두 테이블에 <code>created_at</code> 같은 같은 이름 컬럼이 추가되면 <strong>조인 조건이 조용히 하나 늘어난다.</strong> 쿼리를 안 고쳤는데 결과가 바뀐다. 실무에서는 잘 쓰지 않는다.</p>
+<p><code>USING</code> 과 <code>NATURAL JOIN</code> 에는 공통 규칙이 있다. 조인에 쓰인 컬럼에는 <strong>별칭(테이블 접두어)을 붙이면 안 된다.</strong> 하나로 합쳐진 것으로 취급되기 때문이다.</p>
+
+<pre>
+SELECT deptno      FROM emp JOIN dept USING (deptno);   -- O
+SELECT e.deptno    FROM emp e JOIN dept USING (deptno); -- X
+</pre>
+
+<div class="ex">
+  <h4 class="ex-h">시험에서 갈리는 지점</h4>
+  <p>
+    &#x00B7; 외부 조인에서 <strong>안쪽 테이블 조건을 <code>WHERE</code> 에 쓰면 내부 조인이 된다</strong>. 가장 많이 나온다<br>
+    &#x00B7; 외부 조인 뒤 개수는 <code>COUNT(*)</code> 가 아니라 <code>COUNT(바깥쪽컬럼)</code><br>
+    &#x00B7; <code>USING</code> · <code>NATURAL JOIN</code> 에서 조인 컬럼에 별칭 금지<br>
+    &#x00B7; 셀프 조인에 <code>INNER</code> 를 쓰면 최상위(상사 없는 사람)가 빠진다
+  </p>
+</div>
+
+<h3>여기까지 요약</h3>
+<p>
+  &#x00B7; 조인은 모든 조합을 만든 뒤 조건으로 거르는 것이라고 생각하면 결과를 틀리지 않는다<br>
+  &#x00B7; <code>INNER</code> 는 짝 있는 것만, <code>OUTER</code> 는 짝 없어도 남기고 NULL 로 채운다<br>
+  &#x00B7; 외부 조인 뒤에는 <code>COUNT(*)</code> 가 아니라 바깥쪽 컬럼을 센다<br>
+  &#x00B7; 안쪽 테이블 조건은 <code>ON</code> 에, 바깥쪽 조건은 <code>WHERE</code> 에<br>
+  &#x00B7; <code>NATURAL JOIN</code> 은 컬럼이 추가되면 조용히 결과가 바뀌므로 피한다
+</p>
+
+<div class="ex">
+  <h4 class="ex-h">연습문제</h4>
+  <ol>
+    <li>
+      <p>사원 13명, 부서 4개, 40번 부서에는 사원이 없다. 다음 각각의 행 수는?</p>
+      <pre>(가) FROM dept d  JOIN       emp e ON d.deptno = e.deptno
+(나) FROM dept d  LEFT JOIN  emp e ON d.deptno = e.deptno
+(다) FROM dept d  RIGHT JOIN emp e ON d.deptno = e.deptno
+(라) FROM dept d, emp e</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><strong>(가) 13 &nbsp; (나) 14 &nbsp; (다) 13 &nbsp; (라) 52</strong></p>
+        <p>(나)만 14 다. 사원 없는 40번 부서가 NULL 로 채워진 채 한 줄 남는다.</p>
+        <p>(다)는 emp 를 전부 남기는데 모든 사원이 부서를 갖고 있으므로 13 그대로다.</p>
+        <p>(라)는 조인 조건이 없어서 카티션 곱. 4 &times; 13 = 52.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>"부서별 인원수" 를 뽑는데 인원 0 인 부서도 0 으로 보여야 한다. 다음은 맞는가?</p>
+      <pre>SELECT d.dname, COUNT(*) AS 인원
+  FROM dept d LEFT JOIN emp e ON d.deptno = e.deptno
+ GROUP BY d.dname;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>틀렸다. 연구 부서가 <strong>0 이 아니라 1</strong> 로 나온다.</p>
+        <p>외부 조인이 연구 부서에 대해 <em>사원 컬럼이 전부 NULL 인 행 하나</em>를 만들어둔다. <code>COUNT(*)</code> 는 행을 세므로 그 한 줄을 1 로 센다.</p>
+        <pre>SELECT d.dname, COUNT(e.empno) AS 인원 ...</pre>
+        <p><code>COUNT(e.empno)</code> 는 NULL 을 세지 않으므로 0 이 된다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>부서별로 <strong>급여 2000 이상인 사원 수</strong>를 세되, 그런 사원이 없는 부서도 0 으로 보이게 하려면? 다음은 왜 안 되는가?</p>
+      <pre>SELECT d.dname, COUNT(e.empno)
+  FROM dept d LEFT JOIN emp e ON d.deptno = e.deptno
+ WHERE e.sal &gt;= 2000
+ GROUP BY d.dname;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>WHERE e.sal &gt;= 2000</code> 이 조인 <em>후에</em> 돈다. 연구 부서 행의 <code>e.sal</code> 은 NULL 인데 <code>NULL &gt;= 2000</code> 은 참이 아니므로 그 행이 지워진다. <strong>외부 조인이 무의미해진다.</strong></p>
+        <p>2000 미만인 사원만 있는 부서도 통째로 사라진다.</p>
+        <pre>SELECT d.dname, COUNT(e.empno)
+  FROM dept d LEFT JOIN emp e
+    ON d.deptno = e.deptno
+   AND e.sal &gt;= 2000
+ GROUP BY d.dname;</pre>
+        <p>조건을 <code>ON</code> 으로 옮기면 조인 단계에서 걸러지고, 안 맞는 부서는 NULL 로 채워진 채 남아 0 이 된다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>부하 직원이 한 명도 없는 사원을 찾으려 한다. 셀프 조인으로 써보자. (정답은 8명)</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <pre>SELECT e.ename
+  FROM emp e
+  LEFT JOIN emp sub ON sub.mgr = e.empno
+ WHERE sub.empno IS NULL;</pre>
+        <p>자기를 상사로 둔 사원(<code>sub</code>)을 외부 조인으로 붙인 뒤, <strong>짝이 없는 행만</strong> 골라낸다. 여기서 <code>WHERE ... IS NULL</code> 은 의도된 사용이다.</p>
+        <p><code>NOT EXISTS</code> 로도 같다.</p>
+        <pre>SELECT ename FROM emp e
+ WHERE NOT EXISTS (SELECT 1 FROM emp m WHERE m.mgr = e.empno);</pre>
+        <p>둘 다 8명. 읽기는 <code>NOT EXISTS</code> 쪽이 의도가 분명하다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>다음 쿼리가 에러가 나는 이유는?</p>
+      <pre>SELECT e.deptno, e.ename, d.dname
+  FROM emp e JOIN dept d USING (deptno);</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>USING</code> 에 쓰인 컬럼에는 <strong>테이블 별칭을 붙일 수 없다.</strong> <code>e.deptno</code> 가 문제다.</p>
+        <p><code>USING (deptno)</code> 를 쓰는 순간 두 테이블의 <code>deptno</code> 가 하나로 합쳐진 것으로 취급되므로, 어느 쪽 것인지 지정하는 게 말이 안 된다.</p>
+        <pre>SELECT deptno, e.ename, d.dname
+  FROM emp e JOIN dept d USING (deptno);</pre>
+        <p><code>deptno</code> 만 접두어 없이 쓰면 된다. 다른 컬럼은 별칭을 붙여도 괜찮다.</p>
+      </div></details>
+    </li>
+  </ol>
+</div>
+
+<h3>다음</h3>
+<p>조인은 테이블을 옆으로 붙였다. 다음 글은 <strong>서브쿼리</strong>와 <strong>집합 연산</strong>이다. 쿼리 안에 쿼리를 넣는 것과, 결과를 위아래로 붙이는 것을 본다.</p>
+
+</div>

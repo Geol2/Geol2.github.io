@@ -1,0 +1,226 @@
+<div class="container my-2 readable">
+
+<p>계좌이체를 생각해보자. A 에서 10만원을 빼고 B 에 10만원을 넣는다. 두 번의 <code>UPDATE</code> 다. 그런데 첫 번째가 끝나고 두 번째 직전에 서버가 죽으면? <strong>돈이 사라진다.</strong></p>
+<p>그래서 "둘 다 되거나 둘 다 안 되거나" 를 보장하는 장치가 필요하다. 이게 트랜잭션이다.</p>
+
+<h3>트랜잭션의 네 가지 성질 (ACID)</h3>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>성질</th><th>뜻</th></tr></thead>
+  <tbody>
+    <tr><td><strong>원자성</strong> Atomicity</td><td>전부 되거나 전부 안 되거나. 중간은 없다</td></tr>
+    <tr><td><strong>일관성</strong> Consistency</td><td>끝난 뒤에도 제약조건이 지켜진다</td></tr>
+    <tr><td><strong>고립성</strong> Isolation</td><td>진행 중인 트랜잭션의 중간 상태가 남에게 안 보인다</td></tr>
+    <tr><td><strong>지속성</strong> Durability</td><td>커밋한 것은 장애가 나도 남는다</td></tr>
+  </tbody>
+</table>
+
+<p>계좌이체 예가 <strong>원자성</strong>이다. 고립성은 다른 사람이 중간 상태(A 에서는 빠졌는데 B 에는 안 들어온 상태)를 보지 못하게 하는 것이다.</p>
+
+<h3>COMMIT · ROLLBACK · SAVEPOINT</h3>
+
+<pre>
+UPDATE 계좌 SET 잔액 = 잔액 - 100000 WHERE id = 'A';
+SAVEPOINT s1;
+UPDATE 계좌 SET 잔액 = 잔액 + 100000 WHERE id = 'B';
+
+ROLLBACK TO s1;    -- 두 번째 UPDATE 만 취소. 첫 번째는 남아 있다
+ROLLBACK;          -- 전부 취소
+COMMIT;            -- 확정
+</pre>
+
+<p><code>SAVEPOINT</code> 는 <strong>부분 롤백</strong> 지점이다. <code>ROLLBACK TO s1</code> 을 해도 트랜잭션은 안 끝난다. 계속 이어서 작업할 수 있다.</p>
+<p>커밋 전까지는 <strong>내 세션에서만</strong> 바뀐 게 보인다. 다른 세션은 예전 값을 본다. 그리고 커밋 전의 행에는 <strong>잠금</strong>이 걸려서, 다른 세션이 같은 행을 고치려 하면 기다린다.</p>
+<p>3장에서 본 것을 다시 짚자. <strong>DDL 은 자동 커밋</strong>이다. 트랜잭션 도중에 <code>CREATE TABLE</code> 을 치면 앞의 작업까지 확정된다.</p>
+
+<h3>제약조건 : 데이터베이스가 지켜주는 규칙</h3>
+<p>애플리케이션에서 검사해도 되지만, <strong>경로가 여러 개면 한 곳은 빠뜨린다.</strong> 배치 스크립트, 관리자 화면, 수동 쿼리. 데이터베이스에 걸어두면 어디로 들어오든 막힌다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>제약</th><th>뜻</th><th>NULL</th></tr></thead>
+  <tbody>
+    <tr><td><code>PRIMARY KEY</code></td><td>유일 + NOT NULL</td><td>불가</td></tr>
+    <tr><td><code>UNIQUE</code></td><td>유일</td><td><strong>허용</strong> (여러 개도 가능)</td></tr>
+    <tr><td><code>NOT NULL</code></td><td>비워둘 수 없다</td><td>&#8212;</td></tr>
+    <tr><td><code>CHECK</code></td><td>조건을 만족해야 한다</td><td>&#8212;</td></tr>
+    <tr><td><code>FOREIGN KEY</code></td><td>참조하는 값이 부모에 있어야</td><td>허용</td></tr>
+    <tr><td><code>DEFAULT</code></td><td>값을 안 주면 들어갈 기본값</td><td>&#8212;</td></tr>
+  </tbody>
+</table>
+
+<p><strong><code>UNIQUE</code> 는 NULL 을 여러 개 허용한다</strong>는 점이 <code>PRIMARY KEY</code> 와 가장 크게 다르다. NULL 은 "모름" 이라서 서로 같은지 알 수 없고, 따라서 중복이라고 판정할 수 없기 때문이다.</p>
+<p><code>DEFAULT</code> 도 짚을 게 있다. <strong>값을 명시적으로 NULL 로 넣으면 기본값이 안 들어간다.</strong> <code>DEFAULT</code> 는 컬럼을 <em>생략했을 때</em>만 동작한다.</p>
+
+<pre>
+INSERT INTO t (id)           VALUES (1);      -- DEFAULT 적용
+INSERT INTO t (id, st) VALUES (1, NULL);      -- NULL 이 들어간다
+</pre>
+
+<h3>외래키를 걸면 부모를 못 지운다</h3>
+<p>주문이 참조하는 고객을 지우려 하면 막힌다. 지우면 주문이 없는 고객을 가리키게 되기 때문이다. 이때 어떻게 할지를 정할 수 있다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>옵션</th><th>부모를 지우면</th></tr></thead>
+  <tbody>
+    <tr><td><code>NO ACTION</code> / <code>RESTRICT</code></td><td>에러. 못 지운다 <strong>(기본값)</strong></td></tr>
+    <tr><td><code>ON DELETE CASCADE</code></td><td>자식도 <strong>같이 지워진다</strong></td></tr>
+    <tr><td><code>ON DELETE SET NULL</code></td><td>자식의 FK 를 NULL 로</td></tr>
+  </tbody>
+</table>
+
+<p><code>CASCADE</code> 는 편하지만 위험하다. 고객 한 명을 지웠는데 <strong>주문 수천 건이 조용히 사라진다.</strong> 실무에서는 실제로 지우지 않고 <code>삭제여부</code> 플래그를 두는 경우가 많다.</p>
+
+<h3>DCL : 누가 무엇을 할 수 있는가</h3>
+
+<pre>
+GRANT SELECT, INSERT ON emp TO hong;
+GRANT SELECT ON emp TO hong WITH GRANT OPTION;   -- 남에게 또 줄 수 있다
+REVOKE INSERT ON emp FROM hong;
+</pre>
+
+<p>사람이 늘면 권한을 하나씩 주기가 번거롭다. 그래서 <strong>롤</strong> 로 묶는다.</p>
+
+<pre>
+CREATE ROLE 조회전용;
+GRANT SELECT ON emp  TO 조회전용;
+GRANT SELECT ON dept TO 조회전용;
+GRANT 조회전용 TO hong, kim, lee;
+</pre>
+
+<p><code>WITH GRANT OPTION</code> 으로 준 권한을 회수하면 <strong>그 사람이 나눠준 권한까지 연쇄적으로 회수</strong>된다. 이게 시험에 나온다.</p>
+
+<h3>뷰 : 쿼리에 이름 붙이기</h3>
+<p>뷰는 저장된 쿼리다. 데이터를 갖고 있지 않고, 조회할 때 원본 테이블을 읽는다.</p>
+
+<pre>
+CREATE VIEW 영업사원 AS
+SELECT empno, ename, sal FROM emp WHERE deptno = 30;
+</pre>
+
+<p>쓰는 이유는 셋이다.</p>
+<p>
+  &#x00B7; <strong>복잡한 쿼리를 감춘다</strong> &#8212; 조인 다섯 개짜리를 이름 하나로<br>
+  &#x00B7; <strong>보안</strong> &#8212; 급여 컬럼을 뺀 뷰만 권한을 준다<br>
+  &#x00B7; <strong>독립성</strong> &#8212; 테이블 구조가 바뀌어도 뷰 정의만 고치면 쓰는 쪽은 그대로
+</p>
+<p>단순한 뷰(집계 · <code>DISTINCT</code> · 그룹 함수가 없는 것)는 <code>INSERT</code>, <code>UPDATE</code> 가 되기도 한다. 하지만 <strong>집계가 들어간 뷰는 수정할 수 없다.</strong> 평균 급여를 고치라고 하면 원본의 어느 행을 바꿔야 할지 정할 수 없기 때문이다.</p>
+
+<h3>절차형 SQL</h3>
+<p>SQL 은 "무엇을" 만 쓰는 언어라 조건 분기나 반복이 없다. 그게 필요할 때 쓰는 것이 PL/SQL 같은 절차형 확장이다.</p>
+
+<pre>
+DECLARE          -- 변수 선언 (없으면 생략)
+BEGIN            -- 실행부 (필수)
+EXCEPTION        -- 예외 처리 (선택)
+END;
+</pre>
+
+<p>세 가지 형태가 있고, 차이가 시험에 나온다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th></th><th>프로시저</th><th>사용자 정의 함수</th><th>트리거</th></tr></thead>
+  <tbody>
+    <tr><th>호출</th><td><code>EXECUTE</code></td><td>SQL 문 안에서</td><td><strong>자동</strong></td></tr>
+    <tr><th>반환값</th><td>없어도 됨</td><td><strong>반드시 있다</strong></td><td>없다</td></tr>
+    <tr><th>COMMIT / ROLLBACK</th><td>쓸 수 있다</td><td>쓸 수 있다</td><td><strong>쓸 수 없다</strong></td></tr>
+  </tbody>
+</table>
+
+<p>트리거가 <code>COMMIT</code> 을 못 쓰는 이유가 중요하다. 트리거는 <strong>다른 트랜잭션 안에서 끼어 실행</strong>된다. 여기서 커밋해버리면 자기를 부른 트랜잭션의 원자성이 깨진다. "전부 되거나 전부 안 되거나" 가 무너지는 것이다.</p>
+<p>트리거는 <code>INSERT</code> · <code>UPDATE</code> · <code>DELETE</code> 가 일어날 때 자동으로 실행된다. 이력 테이블을 남기거나 파생 컬럼을 맞출 때 쓴다. 다만 <strong>눈에 안 보이는 곳에서 동작</strong>하므로, 남발하면 "왜 이 값이 바뀌었지" 를 추적하기 어려워진다.</p>
+
+<div class="ex">
+  <h4 class="ex-h">시험에서 갈리는 지점</h4>
+  <p>
+    &#x00B7; <code>UNIQUE</code> 는 <strong>NULL 을 여러 개 허용</strong>. <code>PRIMARY KEY</code> 와 가장 큰 차이<br>
+    &#x00B7; <strong>트리거에서는 <code>COMMIT</code> · <code>ROLLBACK</code> 을 쓸 수 없다</strong><br>
+    &#x00B7; 사용자 정의 함수는 <strong>반드시 값을 반환</strong>한다<br>
+    &#x00B7; <code>ROLLBACK TO 세이브포인트</code> 는 트랜잭션을 끝내지 않는다<br>
+    &#x00B7; <code>WITH GRANT OPTION</code> 으로 준 권한의 회수는 <strong>연쇄</strong>된다<br>
+    &#x00B7; 집계가 들어간 뷰는 <strong>수정 불가</strong>
+  </p>
+</div>
+
+<h3>여기까지 요약</h3>
+<p>
+  &#x00B7; 트랜잭션은 원자성 · 일관성 · 고립성 · 지속성을 보장한다<br>
+  &#x00B7; <code>SAVEPOINT</code> 로 부분 롤백을 할 수 있고, 그래도 트랜잭션은 안 끝난다<br>
+  &#x00B7; 제약조건은 애플리케이션이 아니라 DB 가 지키게 하는 쪽이 안전하다<br>
+  &#x00B7; <code>UNIQUE</code> 는 NULL 을 여러 개 허용한다<br>
+  &#x00B7; <code>ON DELETE CASCADE</code> 는 편하지만 조용히 많이 지운다<br>
+  &#x00B7; 트리거는 자동 호출이고 <code>COMMIT</code> 을 쓸 수 없다
+</p>
+
+<div class="ex">
+  <h4 class="ex-h">연습문제</h4>
+  <ol>
+    <li>
+      <p>다음 실행 후 테이블에 남는 데이터는?</p>
+      <pre>INSERT INTO t VALUES (1);
+SAVEPOINT a;
+INSERT INTO t VALUES (2);
+SAVEPOINT b;
+INSERT INTO t VALUES (3);
+ROLLBACK TO a;
+INSERT INTO t VALUES (4);
+COMMIT;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><strong>1 과 4.</strong></p>
+        <p><code>ROLLBACK TO a</code> 가 세이브포인트 a <em>이후</em>의 작업(2, 3 입력)을 취소한다. 세이브포인트 b 도 함께 사라진다. 1 은 a 이전이라 남는다.</p>
+        <p>그 뒤 트랜잭션이 <strong>끝나지 않았으므로</strong> 4 를 이어서 넣을 수 있고, <code>COMMIT</code> 으로 1 과 4 가 확정된다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p><code>PRIMARY KEY</code> 와 <code>UNIQUE</code> 의 차이는? 이메일 컬럼에는 어느 쪽이 맞는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>둘 다 중복을 막지만 <strong>NULL 에서 갈린다.</strong></p>
+        <pre>PRIMARY KEY : 유일 + NOT NULL. 테이블에 하나
+UNIQUE      : 유일. NULL 은 여러 개 허용. 여러 개 가능</pre>
+        <p>NULL 끼리는 같은지 알 수 없으므로 중복으로 판정할 수 없다. 그래서 <code>UNIQUE</code> 컬럼에 NULL 이 10개 있어도 통과한다.</p>
+        <p>이메일은 <strong><code>UNIQUE</code></strong> 가 맞다. 중복은 막아야 하지만 이메일을 안 받는 가입 경로가 있을 수 있고, PK 는 바뀌지 않아야 하는데 이메일은 바뀐다. PK 는 회원번호 같은 인조식별자로 두는 게 낫다 (2장).</p>
+      </div></details>
+    </li>
+    <li>
+      <p>주문 테이블이 고객을 <code>ON DELETE CASCADE</code> 로 참조한다. 고객 한 명을 지우면? 이게 적절한 설정인가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>그 고객의 <strong>주문이 전부 같이 삭제된다.</strong> 주문상세도 주문을 CASCADE 로 참조하고 있다면 거기까지 연쇄된다.</p>
+        <p>대개 적절하지 않다.</p>
+        <p>
+          &#x00B7; 주문 기록은 <strong>회계·법적으로 보관 의무</strong>가 있는 경우가 많다<br>
+          &#x00B7; 매출 통계가 소급해서 바뀐다<br>
+          &#x00B7; 쿼리 한 줄로 수천 건이 <strong>경고 없이</strong> 사라진다
+        </p>
+        <p>실무에서는 실제로 지우지 않고 <code>탈퇴여부</code> 플래그를 두거나, 개인정보만 지우고 주문은 남긴다. <code>CASCADE</code> 가 맞는 건 "주문 &rarr; 주문상세" 처럼 <strong>부모 없이는 의미가 없는 자식</strong>일 때다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>트리거 안에서 <code>COMMIT</code> 을 쓸 수 없는 이유는?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>트리거는 <strong>자기를 부른 트랜잭션 안에서</strong> 실행된다. 거기서 커밋하면 그 트랜잭션이 아직 안 끝났는데 확정돼버린다.</p>
+        <p>그러면 본체가 나중에 실패해서 롤백해도 되돌릴 수 없다. <strong>원자성이 깨진다.</strong> 계좌이체로 치면 출금 트리거가 커밋해버려서 입금 실패 후에도 출금만 남는 상황이다.</p>
+        <p>굳이 별도 트랜잭션으로 처리해야 한다면 Oracle 의 <code>PRAGMA AUTONOMOUS_TRANSACTION</code> 같은 걸 쓰는데, 로그 적재 정도에만 제한적으로 쓴다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>다음 뷰는 수정(<code>UPDATE</code>)할 수 있는가?</p>
+      <pre>CREATE VIEW 부서평균 AS
+SELECT deptno, AVG(sal) AS 평균 FROM emp GROUP BY deptno;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>수정할 수 없다. <strong>집계가 들어간 뷰</strong>이기 때문이다.</p>
+        <p><code>UPDATE 부서평균 SET 평균 = 3000 WHERE deptno = 10</code> 을 하면, 원본 사원 세 명의 급여를 각각 얼마로 바꿔야 하는가? 답이 하나로 정해지지 않는다. 그래서 DBMS 가 거부한다.</p>
+        <p>일반적으로 <code>GROUP BY</code>, 집계 함수, <code>DISTINCT</code>, 집합 연산이 들어가면 수정할 수 없다. 단순히 행과 컬럼을 고른 뷰는 가능하다.</p>
+      </div></details>
+    </li>
+  </ol>
+</div>
+
+<h3>여기까지 온 길</h3>
+<p>아홉 편이 끝났다. 데이터를 어떻게 나눌지(1&#8211;2장)에서 시작해, 꺼내고(3&#8211;4장), 붙이고(5&#8211;6장), 집계하고(7&#8211;8장), 지키는(9장) 데까지 왔다.</p>
+<p>시험을 앞두고 있다면 각 글의 <strong>"시험에서 갈리는 지점"</strong> 상자만 다시 훑어도 짚어진다. 그중에서도 세 가지가 반복해서 나온다.</p>
+<p>
+  &#x00B7; <strong>NULL</strong> &#8212; 집계에서 빠지고, <code>NOT IN</code> 을 무너뜨리고, 외부 조인을 되돌린다<br>
+  &#x00B7; <strong>처리 순서</strong> &#8212; 별칭이 어디서 되는지, <code>WHERE</code> 와 <code>HAVING</code> 이 왜 갈리는지<br>
+  &#x00B7; <strong>외부 조인의 조건 위치</strong> &#8212; <code>ON</code> 이냐 <code>WHERE</code> 냐
+</p>
+
+</div>

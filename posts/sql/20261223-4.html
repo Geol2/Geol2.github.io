@@ -1,0 +1,232 @@
+<div class="container my-2 readable">
+
+<p>급여에 수당을 더해 실수령액을 뽑는다고 하자.</p>
+
+<pre>
+SELECT ename, sal + comm AS 실수령 FROM emp;
+
+ename   실수령
+-----   ------
+ALLEN   1900        &lt;- 1600 + 300. 맞다
+KING    (null)      &lt;- 5000 인데 왜 비어 있나
+</pre>
+
+<p>KING 은 급여가 5000 인데 결과가 비었다. 수당이 NULL 이기 때문이다. 이 글은 <strong>NULL 이 왜 이렇게 구는지</strong>와, 값을 가공하는 함수들을 다룬다.</p>
+
+<h3>NULL 은 "값이 없음" 이 아니라 "모름" 이다</h3>
+<p>여기서 출발해야 한다. NULL 은 0 도 아니고 빈 문자열도 아니다. <strong>모른다</strong>는 뜻이다.</p>
+<p>그러면 위 결과가 설명된다. 5000 에 <em>모르는 값</em>을 더하면 얼마인가? 모른다. 그래서 NULL 이다.</p>
+<p>이 성질이 연산 전체에 퍼진다.</p>
+
+<pre>
+1000 + NULL   ->  NULL
+NULL = NULL   ->  참이 아니다 (모르는 값 둘이 같은지도 모른다)
+NULL &lt;&gt; NULL  ->  이것도 참이 아니다
+</pre>
+
+<p><code>NULL = NULL</code> 이 거짓이 아니라 <strong>참도 거짓도 아니라는</strong> 점이 중요하다. SQL 의 조건은 참 / 거짓 / <strong>알 수 없음</strong> 세 가지를 갖는다. <code>WHERE</code> 는 <em>참인 행만</em> 남기므로, 알 수 없음은 걸러진다.</p>
+<p>그래서 NULL 을 찾을 때는 <code>= NULL</code> 이 아니라 <code>IS NULL</code> 을 쓴다.</p>
+
+<h3>NULL 을 다루는 함수</h3>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>함수</th><th>하는 일</th><th>표준 / 방언</th></tr></thead>
+  <tbody>
+    <tr><td><code>NVL(a, b)</code></td><td>a 가 NULL 이면 b</td><td>Oracle</td></tr>
+    <tr><td><code>IFNULL(a, b)</code></td><td>같은 것</td><td>MySQL</td></tr>
+    <tr><td><code>COALESCE(a, b, c, ...)</code></td><td>NULL 아닌 <strong>첫 값</strong>. 인자 여러 개 가능</td><td><strong>표준</strong></td></tr>
+    <tr><td><code>NVL2(a, b, c)</code></td><td>a 가 NULL 아니면 b, NULL 이면 c</td><td>Oracle</td></tr>
+    <tr><td><code>NULLIF(a, b)</code></td><td>a 와 b 가 <strong>같으면 NULL</strong>, 다르면 a</td><td>표준</td></tr>
+  </tbody>
+</table>
+
+<p><code>COALESCE</code> 가 가장 쓸모 있다. 인자를 여러 개 받아서 "휴대폰 없으면 집전화, 그것도 없으면 '연락처없음'" 같은 걸 한 번에 쓴다.</p>
+
+<pre>
+COALESCE(휴대폰, 집전화, '연락처없음')
+</pre>
+
+<p><code>NULLIF</code> 는 방향이 반대라 헷갈린다. <strong>같으면 NULL 을 만든다.</strong> 0 으로 나누는 걸 막을 때 쓴다.</p>
+
+<pre>
+매출 / NULLIF(방문자수, 0)
+</pre>
+
+<p>방문자수가 0 이면 NULLIF 가 NULL 을 돌려주고, 0 으로 나누는 에러 대신 결과가 NULL 이 된다.</p>
+
+<h3>집계함수는 NULL 을 그냥 건너뛴다</h3>
+<p>여기가 가장 많이 틀리는 지점이다. 사원 13명 중 수당이 있는 사람은 4명이다.</p>
+
+<pre>
+SELECT COUNT(*)    AS 전체,
+       COUNT(comm) AS 수당있음,
+       SUM(comm)   AS 합,
+       AVG(comm)   AS 평균
+  FROM emp;
+
+전체   수당있음   합     평균
+----   ------   ----   -----
+13     4        2200   550
+</pre>
+
+<p>
+  &#x00B7; <code>COUNT(*)</code> 는 <strong>행</strong>을 세니까 13<br>
+  &#x00B7; <code>COUNT(comm)</code> 은 <strong>NULL 아닌 값</strong>을 세니까 4<br>
+  &#x00B7; <code>AVG(comm)</code> 의 분모는 13 이 아니라 <strong>4</strong> 다
+</p>
+
+<p>2200 &divide; 4 = 550. 13 으로 나눈 169 가 아니다. "수당을 안 받는 사람도 포함한 평균" 을 원했다면 결과가 틀린 것이다.</p>
+
+<pre>
+AVG(comm)              -> 550       수당 받는 사람들의 평균
+AVG(COALESCE(comm,0))  -> 169.23    전 사원 기준 평균
+</pre>
+
+<p>둘 다 맞는 값인데 <strong>묻는 질문이 다르다.</strong> 어느 쪽을 원하는지 정하고 써야 한다.</p>
+
+<h3>CASE : SQL 의 if</h3>
+<p><code>CASE</code> 는 두 가지 형태로 쓴다.</p>
+
+<pre>
+-- 검색형 : 조건을 직접 쓴다. 이쪽이 더 자유롭다
+CASE WHEN sal &gt;= 3000 THEN '고'
+     WHEN sal &gt;= 2000 THEN '중'
+     ELSE '저'
+END
+
+-- 단순형 : 한 컬럼을 값과 비교
+CASE deptno WHEN 10 THEN '경영지원'
+            WHEN 20 THEN '개발'
+            ELSE '기타'
+END
+</pre>
+
+<p>조심할 것이 둘 있다.</p>
+<p><strong>위에서부터 순서대로 보고 처음 맞는 것에서 멈춘다.</strong> 위 예에서 <code>WHEN sal &gt;= 2000</code> 을 먼저 썼다면 3000 짜리도 '중' 으로 빠진다.</p>
+<p><strong><code>ELSE</code> 를 생략하면 아무것도 안 걸린 행은 NULL</strong> 이 된다. 0 이나 빈 문자열이 아니다.</p>
+<p>그리고 단순형으로는 NULL 을 못 잡는다. <code>CASE comm WHEN NULL THEN ...</code> 은 내부적으로 <code>comm = NULL</code> 비교라 영원히 안 걸린다. <strong>NULL 분기는 검색형으로 <code>WHEN comm IS NULL</code></strong> 이라고 써야 한다.</p>
+
+<h3>자주 쓰는 함수들</h3>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>갈래</th><th>함수</th><th>메모</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="4">문자</td><td><code>SUBSTR(s, 시작, 길이)</code></td><td>Oracle 은 <strong>1부터</strong> 센다. 0도 1처럼 동작</td></tr>
+    <tr><td><code>LENGTH(s)</code></td><td>글자 수</td></tr>
+    <tr><td><code>REPLACE(s, a, b)</code></td><td>a 를 b 로</td></tr>
+    <tr><td><code>LTRIM / RTRIM / TRIM</code></td><td>공백 또는 지정 문자 제거</td></tr>
+    <tr><td rowspan="3">숫자</td><td><code>ROUND(n, 자릿수)</code></td><td>반올림. 자릿수에 <strong>음수</strong>를 주면 정수부에서 반올림</td></tr>
+    <tr><td><code>TRUNC(n, 자릿수)</code></td><td>버림. 반올림하지 않는다</td></tr>
+    <tr><td><code>MOD(a, b)</code></td><td>나머지</td></tr>
+    <tr><td rowspan="2">날짜</td><td><code>SYSDATE</code></td><td>현재 날짜·시각 (Oracle)</td></tr>
+    <tr><td><code>TO_CHAR / TO_DATE</code></td><td>형식 변환</td></tr>
+  </tbody>
+</table>
+
+<p><code>ROUND</code> 와 <code>TRUNC</code> 는 자릿수에 <strong>음수</strong>를 줄 수 있다는 점이 시험에 나온다.</p>
+
+<pre>
+ROUND(1234.5678,  2)  ->  1234.57
+ROUND(1234.5678,  0)  ->  1235
+ROUND(1234.5678, -2)  ->  1200      &lt;- 백의 자리에서 반올림
+TRUNC(1234.5678, -2)  ->  1200      &lt;- 버림
+ROUND(1278,      -2)  ->  1300
+TRUNC(1278,      -2)  ->  1200      &lt;- 여기서 갈린다
+</pre>
+
+<h3>형 변환 : 안 써도 알아서 되긴 한다</h3>
+<p><code>WHERE empno = '7839'</code> 처럼 타입이 안 맞으면 DBMS 가 알아서 맞춰준다. 이걸 <strong>암시적 형변환</strong>이라고 한다.</p>
+<p>편해 보이지만 문제가 있다. <strong>컬럼 쪽이 변환되면 인덱스를 못 쓴다.</strong></p>
+
+<pre>
+WHERE 전화번호 = 01012345678     -- 전화번호가 문자열이면 컬럼이 숫자로 변환된다
+WHERE 전화번호 = '01012345678'   -- 이렇게 써야 인덱스를 탄다
+</pre>
+
+<p>그래서 실무에서는 <code>TO_CHAR</code>, <code>TO_NUMBER</code>, <code>TO_DATE</code> 로 명시하거나, 아예 타입을 맞춰서 비교한다.</p>
+
+<div class="ex">
+  <h4 class="ex-h">시험에서 갈리는 지점</h4>
+  <p>
+    &#x00B7; <code>AVG</code> 의 분모는 <strong>NULL 아닌 개수</strong>다. 전체 행 수가 아니다<br>
+    &#x00B7; <code>COUNT(*)</code> 와 <code>COUNT(컬럼)</code> 은 다르다<br>
+    &#x00B7; <code>NULLIF(a,b)</code> 는 <strong>같을 때</strong> NULL 을 만든다. 방향이 헷갈린다<br>
+    &#x00B7; <code>CASE</code> 에 <code>ELSE</code> 가 없으면 NULL<br>
+    &#x00B7; <code>ROUND</code> · <code>TRUNC</code> 의 음수 자릿수
+  </p>
+</div>
+
+<h3>여기까지 요약</h3>
+<p>
+  &#x00B7; NULL 은 "모름" 이다. 연산에 섞이면 결과도 NULL<br>
+  &#x00B7; NULL 비교는 <code>IS NULL</code>. <code>= NULL</code> 은 영원히 안 걸린다<br>
+  &#x00B7; <code>COALESCE</code> 가 표준이고 인자를 여러 개 받는다<br>
+  &#x00B7; 집계함수는 NULL 을 빼고 센다. <code>AVG</code> 의 분모를 조심<br>
+  &#x00B7; <code>CASE</code> 는 위에서부터 보고 첫 번째에서 멈춘다. <code>ELSE</code> 없으면 NULL<br>
+  &#x00B7; 암시적 형변환이 컬럼 쪽에 걸리면 인덱스를 못 쓴다
+</p>
+
+<div class="ex">
+  <h4 class="ex-h">연습문제</h4>
+  <ol>
+    <li>
+      <p>사원 13명 중 <code>comm</code> 이 NULL 인 사람이 9명이고, 나머지 4명은 0 / 300 / 500 / 1400 이다. 다음 값은?</p>
+      <pre>SELECT COUNT(*), COUNT(comm), SUM(comm), AVG(comm),
+       AVG(NVL(comm,0))
+  FROM emp;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <pre>COUNT(*)          13
+COUNT(comm)        4      NULL 은 안 센다
+SUM(comm)       2200      0+300+500+1400
+AVG(comm)        550      2200 / 4   (13 이 아니다)
+AVG(NVL(comm,0)) 169.23   2200 / 13</pre>
+        <p><code>AVG(comm)</code> 과 <code>AVG(NVL(comm,0))</code> 은 <strong>둘 다 맞지만 다른 질문의 답</strong>이다. 앞은 "수당 받는 사람들의 평균", 뒤는 "전 사원 기준 평균".</p>
+      </div></details>
+    </li>
+    <li>
+      <p>다음 쿼리는 한 행도 안 나온다. 왜 그런가?</p>
+      <pre>SELECT ename FROM emp WHERE comm = NULL;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>comm = NULL</code> 은 거짓이 아니라 <strong>알 수 없음</strong>으로 평가된다. 모르는 값과 같은지는 알 수 없기 때문이다.</p>
+        <p><code>WHERE</code> 는 <em>참인 행만</em> 남기므로 알 수 없음은 전부 걸러진다. <code>comm</code> 이 NULL 인 행도, 아닌 행도 안 나온다.</p>
+        <pre>WHERE comm IS NULL</pre>
+      </div></details>
+    </li>
+    <li>
+      <p><code>NULLIF(comm, 0)</code> 의 결과는? <code>comm</code> 이 0 인 TURNER 와 300 인 ALLEN 에 대해 답해보자. 이게 어디에 쓸모 있는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>TURNER(comm=0) &rarr; 0 과 같으므로 <strong>NULL</strong>. ALLEN(comm=300) &rarr; 다르므로 <strong>300</strong>.</p>
+        <p>쓸모는 <strong>0 으로 나누기를 막는 것</strong>이다.</p>
+        <pre>총매출 / NULLIF(주문건수, 0)</pre>
+        <p>주문건수가 0 이면 <code>NULLIF</code> 가 NULL 을 주고, 0 으로 나누는 에러 대신 결과가 NULL 이 된다. 에러로 쿼리가 통째로 죽는 것보다 그 행만 NULL 인 게 낫다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>다음 CASE 문의 문제는?</p>
+      <pre>CASE WHEN sal &gt;= 1000 THEN '중'
+     WHEN sal &gt;= 3000 THEN '고'
+END</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>문제가 둘이다.</p>
+        <p><strong>순서</strong> &#8212; <code>CASE</code> 는 위에서부터 보고 처음 맞는 데서 멈춘다. 급여 5000 도 첫 조건 <code>&gt;= 1000</code> 에 걸려서 '중' 이 된다. '고' 는 영원히 안 나온다. <strong>좁은 조건을 위로</strong> 올려야 한다.</p>
+        <p><strong>ELSE 없음</strong> &#8212; 1000 미만인 SMITH(800), JAMES(950) 는 어디에도 안 걸려서 <strong>NULL</strong> 이 된다. 빈 문자열이 아니다.</p>
+        <pre>CASE WHEN sal &gt;= 3000 THEN '고'
+     WHEN sal &gt;= 1000 THEN '중'
+     ELSE '저'
+END</pre>
+      </div></details>
+    </li>
+    <li>
+      <p><code>TRUNC(1278, -2)</code> 와 <code>ROUND(1278, -2)</code> 의 결과는?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>TRUNC(1278, -2)</code> &rarr; <strong>1200</strong>, <code>ROUND(1278, -2)</code> &rarr; <strong>1300</strong></p>
+        <p>자릿수가 음수면 소수점 왼쪽(정수부)에서 처리한다. &minus;2 는 백의 자리 기준이다. <code>TRUNC</code> 는 뒤를 그냥 버리고, <code>ROUND</code> 는 78 이 50 이상이라 올린다.</p>
+      </div></details>
+    </li>
+  </ol>
+</div>
+
+<h3>다음</h3>
+<p>한 테이블은 충분히 봤다. 다음 글은 <strong>조인</strong>이다. 외부 조인에서 조건을 <code>WHERE</code> 에 두느냐 <code>ON</code> 에 두느냐로 결과가 달라지는 지점까지 간다.</p>
+
+</div>

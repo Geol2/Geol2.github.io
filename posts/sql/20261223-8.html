@@ -1,0 +1,245 @@
+<div class="container my-2 readable">
+
+<p>사원 테이블에는 상사의 사번이 들어 있다. KING 밑에 JONES, JONES 밑에 SCOTT, 이런 식이다. 조직도를 들여쓰기해서 보여주려면 몇 단계인지 미리 알 수 없는 조인을 해야 한다. 5장의 셀프 조인으로는 한 단계씩만 올라갈 수 있다.</p>
+<p>이럴 때 쓰는 것이 <strong>계층형 질의</strong>다.</p>
+
+<h3>Oracle : START WITH ... CONNECT BY</h3>
+
+<pre>
+SELECT LEVEL,
+       LPAD(' ', (LEVEL-1) * 2) || ename AS 조직도
+  FROM emp
+ START WITH mgr IS NULL            -- 1) 어디서 시작할지
+CONNECT BY PRIOR empno = mgr;      -- 2) 어떻게 이어갈지
+</pre>
+
+<p>두 줄이 전부다.</p>
+<p>
+  &#x00B7; <code>START WITH</code> &#8212; <strong>뿌리</strong>를 고른다. 상사가 없는 사람 = 사장<br>
+  &#x00B7; <code>CONNECT BY</code> &#8212; 부모와 자식을 잇는 조건<br>
+  &#x00B7; <code>LEVEL</code> &#8212; 깊이. 뿌리가 1
+</p>
+
+<pre>
+LEVEL   조직도
+-----   --------------
+1       KING
+2         BLAKE
+3           ALLEN
+3           JAMES
+3           MARTIN
+3           TURNER
+3           WARD
+2         CLARK
+3           MILLER
+2         JONES
+3           FORD
+4             SMITH
+3           SCOTT
+</pre>
+
+<h3>PRIOR 가 어디 붙느냐로 방향이 바뀐다</h3>
+<p>여기가 핵심이다. <code>PRIOR</code> 는 "<strong>이전 행(부모)의</strong>" 라는 뜻이다. 어느 컬럼에 붙이느냐로 트리가 뒤집힌다.</p>
+
+<pre>
+CONNECT BY PRIOR empno = mgr
+           ~~~~~~~~~~~   ~~~
+           부모의 사번  =  내 상사번호
+  -> 위에서 아래로 (순방향). 사장에서 시작해 부하로 내려간다
+
+CONNECT BY PRIOR mgr = empno
+           ~~~~~~~~~   ~~~~~
+           부모의 상사번호 = 내 사번
+  -> 아래에서 위로 (역방향). 사원에서 시작해 상사로 올라간다
+</pre>
+
+<p>역방향은 "SMITH 의 보고 라인" 같은 걸 뽑을 때 쓴다.</p>
+
+<pre>
+SELECT LEVEL, ename FROM emp
+ START WITH ename = 'SMITH'
+CONNECT BY PRIOR mgr = empno;
+
+LEVEL   ename
+-----   -----
+1       SMITH
+2       FORD
+3       JONES
+4       KING
+</pre>
+
+<h3>같이 쓰는 것들</h3>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>키워드</th><th>하는 일</th></tr></thead>
+  <tbody>
+    <tr><td><code>LEVEL</code></td><td>깊이. 뿌리가 1</td></tr>
+    <tr><td><code>CONNECT_BY_ROOT 컬럼</code></td><td>그 행이 속한 <strong>뿌리</strong>의 값</td></tr>
+    <tr><td><code>CONNECT_BY_ISLEAF</code></td><td>자식이 없으면 1 (말단)</td></tr>
+    <tr><td><code>SYS_CONNECT_BY_PATH(컬럼, 구분자)</code></td><td>뿌리부터 현재까지 경로를 이어붙인다</td></tr>
+    <tr><td><code>ORDER SIBLINGS BY</code></td><td><strong>형제끼리만</strong> 정렬. 계층 구조는 유지</td></tr>
+    <tr><td><code>NOCYCLE</code></td><td>순환이 있어도 에러 내지 않고 멈춘다</td></tr>
+  </tbody>
+</table>
+
+<pre>
+SELECT SYS_CONNECT_BY_PATH(ename, ' &gt; ') AS 경로
+  FROM emp
+ START WITH mgr IS NULL
+CONNECT BY PRIOR empno = mgr;
+
+경로
+--------------------------
+ &gt; KING
+ &gt; KING &gt; BLAKE
+ &gt; KING &gt; BLAKE &gt; ALLEN
+ &gt; KING &gt; JONES &gt; FORD &gt; SMITH
+</pre>
+
+<p>맨 앞에 구분자가 하나 붙는다는 점을 기억해두자. <code>SUBSTR(..., 2)</code> 로 잘라내는 경우가 많다.</p>
+<p><code>ORDER SIBLINGS BY</code> 를 써야 하는 이유도 있다. 그냥 <code>ORDER BY</code> 를 쓰면 <strong>계층이 무너진다.</strong> 트리로 펼쳐놓고 다시 평평하게 정렬해버리기 때문이다. <code>ORDER SIBLINGS BY</code> 는 같은 부모를 둔 형제들 안에서만 정렬한다.</p>
+
+<h3>순환 참조에 주의</h3>
+<p>A 의 상사가 B 이고 B 의 상사가 A 라면 어떻게 되는가. 계층형 질의가 무한히 돈다. Oracle 은 <code>ORA-01436: CONNECT BY loop in user data</code> 에러를 낸다.</p>
+<p>데이터가 잘못된 것이니 고치는 게 맞지만, 일단 돌려야 한다면 <code>NOCYCLE</code> 을 붙인다. 순환을 만나면 거기서 멈추고, <code>CONNECT_BY_ISCYCLE</code> 로 어느 행이 문제인지 볼 수 있다.</p>
+
+<h3>표준 SQL : 재귀 CTE</h3>
+<p><code>CONNECT BY</code> 는 Oracle 문법이다. PostgreSQL · SQL Server · MySQL 8 이상 · SQLite 는 <strong>재귀 공통 테이블 표현식</strong>을 쓴다.</p>
+
+<pre>
+WITH RECURSIVE h (empno, ename, mgr, lvl) AS (
+    -- 1) 시작점 (START WITH 에 해당)
+    SELECT empno, ename, mgr, 1
+      FROM emp WHERE mgr IS NULL
+  UNION ALL
+    -- 2) 이어가는 규칙 (CONNECT BY 에 해당)
+    SELECT e.empno, e.ename, e.mgr, h.lvl + 1
+      FROM emp e JOIN h ON e.mgr = h.empno
+)
+SELECT lvl, ename FROM h;
+</pre>
+
+<p>모양은 달라도 하는 일은 같다. 위쪽이 시작점, <code>UNION ALL</code> 아래쪽이 "직전 결과에 붙여나가는 규칙" 이다. 자기 자신(<code>h</code>)을 참조하기 때문에 재귀다.</p>
+<p>실제로 돌려보면 결과도 같다.</p>
+
+<pre>
+lvl   경로
+---   ------------------------
+1     KING
+2     KING &gt; BLAKE
+3     KING &gt; BLAKE &gt; ALLEN
+2     KING &gt; JONES
+3     KING &gt; JONES &gt; FORD
+4     KING &gt; JONES &gt; FORD &gt; SMITH
+</pre>
+
+<p>SQLD 는 Oracle 기준이라 <code>CONNECT BY</code> 를 묻지만, 실무에서 Oracle 이 아니라면 재귀 CTE 를 쓰게 된다. 둘 다 알아두는 편이 낫다.</p>
+
+<h3>PIVOT : 행을 열로</h3>
+<p>부서별 · 직무별 인원을 보려는데, <code>GROUP BY</code> 로 뽑으면 세로로 길게 나온다. 이걸 <strong>직무를 가로축</strong>으로 돌리고 싶다.</p>
+
+<pre>
+-- 세로 (GROUP BY)              -- 가로 (PIVOT)
+deptno  job        cnt          deptno  CLERK  MANAGER  SALESMAN
+------  --------   ---          ------  -----  -------  --------
+10      CLERK      1            10      1      1        0
+10      MANAGER    1            20      1      1        0
+20      CLERK      1            30      1      1        4
+...
+</pre>
+
+<pre>
+SELECT * FROM (SELECT deptno, job FROM emp)
+ PIVOT (COUNT(*) FOR job IN ('CLERK', 'MANAGER', 'SALESMAN'));
+</pre>
+
+<p>가장 큰 제약은 <strong><code>IN</code> 목록을 미리 적어야 한다</strong>는 것이다. 직무가 새로 생기면 쿼리를 고쳐야 한다. SQL 은 결과의 컬럼 개수를 실행 전에 알아야 하기 때문에 어쩔 수 없다.</p>
+<p><code>PIVOT</code> 문법이 없는 DBMS 에서는 <code>CASE</code> 로 같은 걸 한다. 원리를 보여주는 쪽이기도 하다.</p>
+
+<pre>
+SELECT deptno,
+       COUNT(CASE WHEN job = 'CLERK'    THEN 1 END) AS CLERK,
+       COUNT(CASE WHEN job = 'MANAGER'  THEN 1 END) AS MANAGER,
+       COUNT(CASE WHEN job = 'SALESMAN' THEN 1 END) AS SALESMAN
+  FROM emp GROUP BY deptno;
+</pre>
+
+<p><code>ELSE</code> 를 안 썼다는 점이 중요하다. 안 걸리면 NULL 이 되고, <code>COUNT</code> 는 NULL 을 안 세므로 결과적으로 "그 직무인 행만" 세어진다. 여기서 <code>SUM(CASE ... THEN 1 ELSE 0 END)</code> 을 써도 같다.</p>
+<p>반대로 열을 행으로 되돌리는 것은 <code>UNPIVOT</code> 이다.</p>
+
+<div class="ex">
+  <h4 class="ex-h">시험에서 갈리는 지점</h4>
+  <p>
+    &#x00B7; <strong><code>PRIOR</code> 가 어느 쪽에 붙느냐</strong>로 순방향 / 역방향이 바뀐다. 가장 많이 나온다<br>
+    &#x00B7; <code>LEVEL</code> 은 <strong>1</strong> 부터<br>
+    &#x00B7; <code>ORDER BY</code> 를 쓰면 계층이 무너진다. <code>ORDER SIBLINGS BY</code> 를 써야 한다<br>
+    &#x00B7; <code>SYS_CONNECT_BY_PATH</code> 는 맨 앞에도 구분자가 붙는다<br>
+    &#x00B7; <code>PIVOT</code> 의 <code>IN</code> 목록은 <strong>미리 적어야</strong> 한다
+  </p>
+</div>
+
+<h3>여기까지 요약</h3>
+<p>
+  &#x00B7; <code>START WITH</code> 로 뿌리를, <code>CONNECT BY</code> 로 잇는 규칙을 정한다<br>
+  &#x00B7; <code>PRIOR empno = mgr</code> 은 아래로, <code>PRIOR mgr = empno</code> 는 위로<br>
+  &#x00B7; <code>LEVEL</code>, <code>SYS_CONNECT_BY_PATH</code>, <code>ORDER SIBLINGS BY</code> 를 같이 쓴다<br>
+  &#x00B7; Oracle 밖에서는 재귀 CTE (<code>WITH RECURSIVE</code>) 로 같은 일을 한다<br>
+  &#x00B7; <code>PIVOT</code> 은 행을 열로. 없으면 <code>CASE</code> + 집계로 대신한다
+</p>
+
+<div class="ex">
+  <h4 class="ex-h">연습문제</h4>
+  <ol>
+    <li>
+      <p>다음 두 쿼리의 결과는 어떻게 다른가?</p>
+      <pre>(가) START WITH mgr IS NULL
+     CONNECT BY PRIOR empno = mgr
+
+(나) START WITH ename = 'SMITH'
+     CONNECT BY PRIOR mgr = empno</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>(가)는 <strong>사장에서 시작해 아래로</strong> 펼친다. <code>PRIOR empno</code>(부모의 사번) = <code>mgr</code>(내 상사) 이므로 부모의 부하를 찾아 내려간다. 전 사원 13명이 나온다.</p>
+        <p>(나)는 <strong>SMITH 에서 시작해 위로</strong> 올라간다. <code>PRIOR mgr</code>(부모의 상사번호) = <code>empno</code>(내 사번) 이므로 상사를 찾아 올라간다.</p>
+        <pre>SMITH (1) -> FORD (2) -> JONES (3) -> KING (4)</pre>
+        <p>4건. 보고 라인을 뽑을 때 쓰는 형태다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>조직도를 뽑으면서 같은 부모 밑의 사원들을 이름순으로 정렬하려 한다. <code>ORDER BY ename</code> 을 쓰면 왜 안 되는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>ORDER BY</code> 는 계층 전개가 끝난 <strong>최종 결과 전체</strong>를 정렬한다. 그러면 들여쓰기한 조직도가 그냥 이름순 목록이 돼버린다. ALLEN(3단계) 다음에 BLAKE(2단계) 가 오는 식으로 트리가 무너진다.</p>
+        <pre>ORDER SIBLINGS BY ename</pre>
+        <p>이건 <strong>같은 부모를 둔 형제들 안에서만</strong> 정렬한다. 계층 구조는 그대로 두고 BLAKE / CLARK / JONES 끼리만 순서를 맞춘다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>부서별로 직무별 인원을 가로로 펼치려 한다. <code>PIVOT</code> 없이 써보자.</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <pre>SELECT deptno,
+       SUM(CASE WHEN job = 'CLERK'    THEN 1 ELSE 0 END) AS CLERK,
+       SUM(CASE WHEN job = 'MANAGER'  THEN 1 ELSE 0 END) AS MANAGER,
+       SUM(CASE WHEN job = 'SALESMAN' THEN 1 ELSE 0 END) AS SALESMAN
+  FROM emp
+ GROUP BY deptno
+ ORDER BY deptno;</pre>
+        <p><code>COUNT(CASE WHEN ... THEN 1 END)</code> 로 써도 된다. 이때는 <code>ELSE</code> 를 빼야 한다. 안 걸린 행이 NULL 이 되고 <code>COUNT</code> 가 NULL 을 안 세기 때문이다.</p>
+        <p><code>ELSE 0</code> 을 넣은 채 <code>COUNT</code> 를 쓰면 0 도 값이므로 전부 세어져서 <strong>모든 칸이 부서 인원수로 나온다.</strong> 흔한 실수다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>계층 쿼리가 <code>ORA-01436: CONNECT BY loop in user data</code> 에러를 냈다. 무슨 뜻이고 어떻게 하는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>데이터에 <strong>순환</strong>이 있다는 뜻이다. A 의 상사가 B 인데 B 의 상사가 A 로 돼 있으면 계층을 끝없이 따라간다.</p>
+        <p>급하면 <code>NOCYCLE</code> 로 막는다.</p>
+        <pre>CONNECT BY NOCYCLE PRIOR empno = mgr</pre>
+        <p>순환을 만나면 그 가지를 멈추고, <code>CONNECT_BY_ISCYCLE</code> 이 1 인 행을 보면 어디가 문제인지 알 수 있다.</p>
+        <p>다만 이건 증상을 가리는 것이다. 근본 원인은 잘못된 데이터이므로 <strong>그 행을 찾아 고치는 게 맞다.</strong> 애초에 못 들어오게 하려면 저장 시점에 순환 검사를 넣어야 한다.</p>
+      </div></details>
+    </li>
+  </ol>
+</div>
+
+<h3>다음</h3>
+<p>마지막 글에서 <strong>트랜잭션 · 권한 · 절차형 SQL</strong> 을 본다. 데이터를 읽는 이야기는 여기서 끝나고, 바꾸고 지키는 이야기로 넘어간다.</p>
+
+</div>

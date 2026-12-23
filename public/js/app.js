@@ -23,6 +23,20 @@
       ]
     },
     {
+      name: 'SQL',
+      children: [
+        { name: '1. 데이터 모델링 — 엔터티와 관계', file: 'sql/20261223.html' },
+        { name: '2. 식별자와 정규화', file: 'sql/20261223-2.html' },
+        { name: '3. SELECT 와 WHERE', file: 'sql/20261223-3.html' },
+        { name: '4. 함수와 NULL', file: 'sql/20261223-4.html' },
+        { name: '5. 조인', file: 'sql/20261223-5.html' },
+        { name: '6. 서브쿼리와 집합 연산', file: 'sql/20261223-6.html' },
+        { name: '7. 그룹 함수와 윈도우 함수', file: 'sql/20261223-7.html' },
+        { name: '8. 계층형 질의와 PIVOT', file: 'sql/20261223-8.html' },
+        { name: '9. 트랜잭션 · 권한 · 절차형 SQL', file: 'sql/20261223-9.html' }
+      ]
+    },
+    {
       name: 'LLM',
       children: [
         { name: '텍스트 데이터 다루기', file: 'llm/20260818.html' }

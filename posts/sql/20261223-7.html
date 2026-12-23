@@ -1,0 +1,295 @@
+<div class="container my-2 readable">
+
+<p>부서별 급여 합계를 구하면 부서 수만큼 행이 나온다. 원래 사원 13명은 사라진다. 그런데 <strong>사원 한 명 한 명을 보면서 그 사람이 속한 부서 합계도 같이</strong> 보고 싶다면? <code>GROUP BY</code> 로는 안 된다. 이게 윈도우 함수가 있는 이유다.</p>
+
+<h3>GROUP BY 는 행을 접어버린다</h3>
+
+<pre>
+SELECT deptno, COUNT(*), SUM(sal) FROM emp GROUP BY deptno;
+
+deptno   COUNT(*)   SUM(sal)
+------   --------   --------
+10       3          8750
+20       4          9775
+30       6          9400
+</pre>
+
+<p>13 행이 3 행이 됐다. 이름은 어디로 갔는가. 접혔다. 그래서 <code>GROUP BY</code> 에 없는 컬럼을 <code>SELECT</code> 에 쓰면 에러가 난다.</p>
+
+<pre>
+SELECT deptno, ename, SUM(sal) FROM emp GROUP BY deptno;   -- 에러
+</pre>
+
+<p>부서 20번 행에 들어갈 <code>ename</code> 이 네 개인데 그중 뭘 보여줄지 정할 수 없기 때문이다.</p>
+
+<h3>ROLLUP : 소계와 총계를 같이</h3>
+<p>부서별 합계 아래에 전체 합계를 한 줄 더 붙이고 싶다. <code>UNION ALL</code> 로 쿼리를 두 번 써도 되지만, 그러면 테이블을 두 번 읽는다.</p>
+
+<pre>
+SELECT deptno, SUM(sal) FROM emp GROUP BY ROLLUP(deptno);
+
+deptno   SUM(sal)
+------   --------
+10       8750
+20       9775
+30       9400
+(null)   27925      &lt;- 총계. deptno 가 NULL 로 나온다
+</pre>
+
+<p><code>ROLLUP</code> 은 <strong>오른쪽부터 하나씩 지워가며</strong> 집계를 추가한다. 컬럼 두 개면 이렇다.</p>
+
+<pre>
+GROUP BY ROLLUP(deptno, job)
+
+  (deptno, job)   부서+직무별 소계
+  (deptno)        부서별 소계
+  ()              총계
+</pre>
+
+<p>그래서 <strong>순서가 중요하다.</strong> <code>ROLLUP(deptno, job)</code> 과 <code>ROLLUP(job, deptno)</code> 는 다른 결과를 낸다.</p>
+
+<h3>CUBE : 모든 조합</h3>
+<p><code>CUBE</code> 는 지우는 순서를 가리지 않고 <strong>가능한 모든 조합</strong>을 만든다.</p>
+
+<pre>
+GROUP BY CUBE(deptno, job)
+
+  (deptno, job)
+  (deptno)
+  (job)           &lt;- ROLLUP 에는 없던 것
+  ()
+</pre>
+
+<p>컬럼이 n 개면 2&#x207F; 가지 조합이 나온다. 2개면 4가지, 3개면 8가지다. 컬럼이 늘면 급격히 커지므로 함부로 쓰지 않는다.</p>
+
+<h3>GROUPING SETS : 필요한 것만 직접</h3>
+<p><code>ROLLUP</code> 도 <code>CUBE</code> 도 정해진 묶음만 주는데, 원하는 조합만 고르고 싶으면 <code>GROUPING SETS</code> 를 쓴다.</p>
+
+<pre>
+GROUP BY GROUPING SETS ((deptno), (job))
+
+  -> 부서별 집계와 직무별 집계만. 둘을 섞은 것도, 총계도 없다
+</pre>
+
+<p>셋의 관계는 이렇게 정리된다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th></th><th>만드는 조합</th><th>개수 (컬럼 2개)</th></tr></thead>
+  <tbody>
+    <tr><td><code>ROLLUP(a,b)</code></td><td>(a,b), (a), ()</td><td>3</td></tr>
+    <tr><td><code>CUBE(a,b)</code></td><td>(a,b), (a), (b), ()</td><td>4</td></tr>
+    <tr><td><code>GROUPING SETS</code></td><td>직접 지정한 것만</td><td>지정한 만큼</td></tr>
+  </tbody>
+</table>
+
+<h3>GROUPING : 이 NULL 이 총계인가 진짜 NULL 인가</h3>
+<p>문제가 하나 있다. 총계 행의 <code>deptno</code> 가 NULL 로 나오는데, <strong>원래 데이터에 NULL 이 있었다면</strong> 구분이 안 된다.</p>
+<p>그래서 <code>GROUPING(컬럼)</code> 함수가 있다. 그 행이 <strong>해당 컬럼으로 묶인 소계/총계면 1, 아니면 0</strong> 을 준다.</p>
+
+<pre>
+SELECT CASE WHEN GROUPING(deptno) = 1 THEN '총계'
+            ELSE TO_CHAR(deptno) END AS 부서,
+       SUM(sal)
+  FROM emp GROUP BY ROLLUP(deptno);
+</pre>
+
+<h3>윈도우 함수 : 접지 않고 집계한다</h3>
+<p>이제 처음 질문으로 돌아가자. 사원 한 명 한 명을 보면서 부서 합계도 같이 보려면.</p>
+
+<pre>
+SELECT ename, deptno, sal,
+       SUM(sal) OVER (PARTITION BY deptno) AS 부서합
+  FROM emp WHERE deptno = 10;
+
+ename    deptno   sal    부서합
+------   ------   ----   ------
+CLARK    10       2450   8750
+KING     10       5000   8750
+MILLER   10       1300   8750
+</pre>
+
+<p><strong>행이 그대로 남아 있다.</strong> <code>GROUP BY</code> 가 13행을 3행으로 접었다면, 윈도우 함수는 13행을 유지한 채 각 행 옆에 집계 결과를 붙인다.</p>
+<p>핵심은 <code>OVER</code> 절이다. "이 행에서 볼 범위" 를 정한다.</p>
+
+<pre>
+함수() OVER ( PARTITION BY 묶을컬럼   -- 어떤 덩어리 안에서
+              ORDER BY 정렬컬럼 )      -- 어떤 순서로
+</pre>
+
+<p><code>PARTITION BY</code> 는 <code>GROUP BY</code> 와 비슷하게 묶지만 <strong>행을 접지 않는다.</strong></p>
+
+<h3>순위 함수 세 개의 차이</h3>
+<p>급여가 같은 사람이 있을 때 갈린다. SCOTT 과 FORD 가 둘 다 3000 이다.</p>
+
+<pre>
+ename    sal    RANK   DENSE_RANK   ROW_NUMBER
+-----    ----   ----   ----------   ----------
+KING     5000   1      1            1
+SCOTT    3000   2      2            2
+FORD     3000   2      2            3
+JONES    2975   4      3            4
+BLAKE    2850   5      4            5
+</pre>
+
+<p>
+  &#x00B7; <strong>RANK</strong> &#8212; 공동 2등 다음이 <strong>4등</strong>. 자리를 비운다<br>
+  &#x00B7; <strong>DENSE_RANK</strong> &#8212; 공동 2등 다음이 <strong>3등</strong>. 자리를 안 비운다<br>
+  &#x00B7; <strong>ROW_NUMBER</strong> &#8212; 같은 값이어도 <strong>무조건 다른 번호</strong>. 공동 순위가 없다
+</p>
+
+<p><code>ROW_NUMBER</code> 는 같은 값일 때 누가 2번이고 누가 3번인지 <strong>보장되지 않는다.</strong> 실행할 때마다 바뀔 수 있다. 순서를 확정하려면 <code>ORDER BY sal DESC, empno</code> 처럼 동점을 깨는 컬럼을 넣어야 한다.</p>
+
+<h3>ORDER BY 를 넣으면 누적이 된다</h3>
+<p>여기가 가장 안 알려진 함정이다. 같은 <code>SUM</code> 인데 <code>ORDER BY</code> 유무로 결과가 완전히 달라진다.</p>
+
+<pre>
+SELECT ename, sal,
+       SUM(sal) OVER (PARTITION BY deptno)                AS 전체,
+       SUM(sal) OVER (PARTITION BY deptno ORDER BY sal)   AS 누적
+  FROM emp WHERE deptno = 10 ORDER BY sal;
+
+ename    sal    전체    누적
+------   ----   ----   ----
+MILLER   1300   8750   1300
+CLARK    2450   8750   3750
+KING     5000   8750   8750
+</pre>
+
+<p><code>ORDER BY</code> 가 붙으면 범위의 기본값이 <strong>"파티션 시작부터 현재 행까지"</strong> 로 바뀐다. 그래서 합계가 아니라 <strong>누적합</strong>이 된다.</p>
+<p>부서 합계를 원했는데 <code>ORDER BY</code> 를 습관적으로 붙이면 조용히 누적합이 나온다. 에러가 안 나서 더 위험하다.</p>
+<p>범위를 직접 쓰고 싶으면 이렇게 한다.</p>
+
+<pre>
+ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW   -- 처음부터 현재까지 (누적)
+ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING   -- 전체
+ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING           -- 앞뒤 한 행씩 (이동평균)
+</pre>
+
+<h3>자주 쓰는 윈도우 함수</h3>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>갈래</th><th>함수</th><th>하는 일</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="3">순위</td><td><code>RANK</code></td><td>공동 순위 후 건너뛴다</td></tr>
+    <tr><td><code>DENSE_RANK</code></td><td>건너뛰지 않는다</td></tr>
+    <tr><td><code>NTILE(n)</code></td><td>n 등분해 그룹 번호</td></tr>
+    <tr><td rowspan="2">행 이동</td><td><code>LAG(컬럼, n)</code></td><td><strong>이전</strong> 행의 값. 전월 대비 계산에 쓴다</td></tr>
+    <tr><td><code>LEAD(컬럼, n)</code></td><td><strong>다음</strong> 행의 값</td></tr>
+    <tr><td rowspan="2">처음/끝</td><td><code>FIRST_VALUE</code></td><td>범위의 첫 값</td></tr>
+    <tr><td><code>LAST_VALUE</code></td><td>범위의 마지막 값</td></tr>
+    <tr><td>비율</td><td><code>RATIO_TO_REPORT</code></td><td>전체 대비 비중 (Oracle)</td></tr>
+  </tbody>
+</table>
+
+<p><code>LAG</code> 와 <code>LEAD</code> 가 실무에서 가장 쓸모 있다. 전월 대비 증감을 자기 조인 없이 한 줄로 쓴다.</p>
+
+<pre>
+SELECT 월, 매출, 매출 - LAG(매출) OVER (ORDER BY 월) AS 전월대비
+  FROM 월별매출;
+</pre>
+
+<p>첫 행은 이전 행이 없어서 <code>LAG</code> 가 NULL 이고, 따라서 전월대비도 NULL 이 된다. <code>LAG(매출, 1, 0)</code> 처럼 세 번째 인자로 기본값을 줄 수 있다.</p>
+
+<div class="ex">
+  <h4 class="ex-h">시험에서 갈리는 지점</h4>
+  <p>
+    &#x00B7; <strong>RANK 와 DENSE_RANK</strong> &#8212; 공동 순위 다음 번호가 4 냐 3 이냐<br>
+    &#x00B7; <code>ROLLUP(a,b)</code> 와 <code>ROLLUP(b,a)</code> 는 <strong>결과가 다르다</strong><br>
+    &#x00B7; <code>CUBE</code> 는 2&#x207F; 가지 조합<br>
+    &#x00B7; 윈도우 함수에 <code>ORDER BY</code> 를 넣으면 <strong>누적</strong>이 된다<br>
+    &#x00B7; <code>GROUP BY</code> 에 없는 컬럼은 <code>SELECT</code> 에 못 쓴다
+  </p>
+</div>
+
+<h3>여기까지 요약</h3>
+<p>
+  &#x00B7; <code>GROUP BY</code> 는 행을 접고, 윈도우 함수는 접지 않는다<br>
+  &#x00B7; <code>ROLLUP</code> 은 오른쪽부터 지워가며 소계, <code>CUBE</code> 는 모든 조합<br>
+  &#x00B7; <code>GROUPING</code> 은 그 NULL 이 소계인지 원래 값인지 알려준다<br>
+  &#x00B7; <code>RANK</code> 는 건너뛰고 <code>DENSE_RANK</code> 는 안 건너뛴다<br>
+  &#x00B7; <code>OVER</code> 에 <code>ORDER BY</code> 를 넣으면 누적합이 된다
+</p>
+
+<div class="ex">
+  <h4 class="ex-h">연습문제</h4>
+  <ol>
+    <li>
+      <p>급여가 5000, 3000, 3000, 2975, 2850 인 다섯 명에 대해 세 함수의 값을 각각 적어보자.</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <pre>sal    RANK   DENSE_RANK   ROW_NUMBER
+----   ----   ----------   ----------
+5000   1      1            1
+3000   2      2            2
+3000   2      2            3
+2975   4      3            4
+2850   5      4            5</pre>
+        <p><code>RANK</code> 는 공동 2등이 두 명이니 3번 자리를 비우고 <strong>4</strong> 로 간다. <code>DENSE_RANK</code> 는 비우지 않고 <strong>3</strong>. <code>ROW_NUMBER</code> 는 공동 순위 개념이 없어 무조건 1,2,3,4,5.</p>
+        <p>"상위 3명" 을 뽑을 때 어느 걸 쓰느냐로 결과가 달라진다. <code>RANK &lt;= 3</code> 이면 3명, <code>DENSE_RANK &lt;= 3</code> 이면 4명이다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>부서별 합계를 각 사원 행에 붙이려 했는데 값이 이상하다. 무엇이 문제인가?</p>
+      <pre>SELECT ename, sal,
+       SUM(sal) OVER (PARTITION BY deptno ORDER BY sal) AS 부서합
+  FROM emp WHERE deptno = 10;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>ORDER BY sal</code> 때문에 <strong>누적합</strong>이 된다. MILLER 1300, CLARK 3750, KING 8750 으로 사람마다 다른 값이 나온다. 부서합은 셋 다 8750 이어야 한다.</p>
+        <p><code>OVER</code> 에 <code>ORDER BY</code> 가 붙으면 범위 기본값이 "파티션 시작 ~ 현재 행" 으로 바뀐다.</p>
+        <pre>SUM(sal) OVER (PARTITION BY deptno)   -- ORDER BY 를 뺀다</pre>
+        <p>정렬이 꼭 필요하면 범위를 명시한다.</p>
+        <pre>SUM(sal) OVER (PARTITION BY deptno ORDER BY sal
+               ROWS BETWEEN UNBOUNDED PRECEDING
+                        AND UNBOUNDED FOLLOWING)</pre>
+      </div></details>
+    </li>
+    <li>
+      <p><code>GROUP BY ROLLUP(deptno, job)</code> 은 어떤 집계 단위를 만드는가? <code>CUBE</code> 로 바꾸면 무엇이 추가되는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>ROLLUP(deptno, job)</code> &#8212; <strong>오른쪽부터 지워가며</strong> 3가지.</p>
+        <pre>(deptno, job)   부서+직무별
+(deptno)        부서별 소계
+()              총계</pre>
+        <p><code>CUBE(deptno, job)</code> &#8212; 모든 조합이라 <strong>(job)</strong> 이 추가돼 4가지.</p>
+        <p>"직무별 소계" 가 필요하면 <code>ROLLUP</code> 으로는 안 되고 <code>CUBE</code> 나 <code>GROUPING SETS</code> 를 써야 한다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>월별 매출 테이블에서 <strong>전월 대비 증감</strong>을 구해보자.</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <pre>SELECT 월, 매출,
+       LAG(매출) OVER (ORDER BY 월) AS 전월,
+       매출 - LAG(매출) OVER (ORDER BY 월) AS 증감,
+       ROUND((매출 - LAG(매출) OVER (ORDER BY 월))
+             * 100.0 / NULLIF(LAG(매출) OVER (ORDER BY 월), 0), 1) AS 증감률
+  FROM 월별매출
+ ORDER BY 월;</pre>
+        <p>첫 달은 이전 행이 없어 <code>LAG</code> 가 NULL 이고 증감도 NULL 이 된다. 0 으로 보이게 하려면 <code>LAG(매출, 1, 0)</code>.</p>
+        <p>증감률에서 <code>NULLIF(..., 0)</code> 를 쓴 건 전월 매출이 0 일 때 0 으로 나누는 걸 막기 위해서다 (4장).</p>
+      </div></details>
+    </li>
+    <li>
+      <p>다음 쿼리가 에러가 나는 이유는?</p>
+      <pre>SELECT deptno, ename, SUM(sal)
+  FROM emp
+ GROUP BY deptno;</pre>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>ename</code> 이 <code>GROUP BY</code> 에 없다. 부서 20번 행 하나에 들어갈 이름이 JONES · SCOTT · FORD · SMITH 네 개인데, 그중 무엇을 보여줄지 정할 수 없다.</p>
+        <p>고치는 방법은 목적에 따라 다르다.</p>
+        <pre>-- 1) 이름도 묶는다 (사실상 사원별 집계)
+GROUP BY deptno, ename
+
+-- 2) 대표값을 고른다
+SELECT deptno, MAX(ename), SUM(sal) FROM emp GROUP BY deptno;
+
+-- 3) 행을 접지 않는다 (대개 이게 원하던 것)
+SELECT deptno, ename, SUM(sal) OVER (PARTITION BY deptno) FROM emp;</pre>
+        <p>참고로 MySQL 은 설정에 따라 이 쿼리를 에러 없이 받아주고 <strong>아무 이름이나</strong> 돌려준다. 더 위험하다.</p>
+      </div></details>
+    </li>
+  </ol>
+</div>
+
+<h3>다음</h3>
+<p>다음 글은 <strong>계층형 질의</strong>다. 사원-상사처럼 자기 자신을 가리키는 구조를 트리로 펼치는 방법을 본다.</p>
+
+</div>

@@ -1,0 +1,208 @@
+<div class="container my-2 readable">
+<style>
+.vd-fig { margin: 1.6rem 0; text-align: center; }
+.vd-fig svg { max-width: 100%; height: auto; }
+.vd-fig svg text { font-family: 'DOS', monospace; }
+.vd-cap { font-size: 0.85rem; margin-top: 0.5rem; }
+</style>
+
+<p>앞 글 끝에서 걸린 벽은 이것이었다.</p>
+
+<pre>
+  1,000,000 &#215; 768 &#215; 4바이트 =   2.9 GiB
+100,000,000 &#215; 768 &#215; 4바이트 = 286.1 GiB
+</pre>
+
+<p>인덱스를 아무리 잘 만들어도 <strong>벡터 자체를 다 들고 있어야 한다면</strong> 거기서 막힌다. 286기가는 장비 한 대에 올릴 크기가 아니다.</p>
+<p>그래서 벡터를 줄인다. 이 글은 그 이야기다.</p>
+
+<h3>왜 메모리에 올려야 하는가</h3>
+<p>디스크에 두면 안 되나 싶지만, HNSW 를 떠올려보면 어렵다. 그래프를 걸어가는 동안 <strong>다음에 어느 벡터를 읽을지가 그 직전 계산 결과로 정해진다.</strong> 미리 읽어둘 수가 없다.</p>
+<p>한 걸음마다 디스크를 찾아가면 수십 걸음에 수십 번의 임의 접근이 생긴다. SSD 라도 메모리보다 훨씬 느리다. 그래서 <strong>벡터를 메모리에 올려두는 것이 전제</strong>이고, 메모리에 안 들어가면 방법 자체가 성립하지 않는다.</p>
+
+<h3>가장 단순한 방법 : 숫자 하나를 작게</h3>
+<p>float32 는 숫자 하나에 4바이트를 쓴다. 정밀도를 깎으면 바로 줄어든다.</p>
+<p>
+  &#x00B7; <strong>float16</strong> &#8212; 2바이트. 절반<br>
+  &#x00B7; <strong>int8</strong> &#8212; 1바이트. 1/4
+</p>
+<p>int8 로 바꾸는 걸 <strong>스칼라 양자화(SQ)</strong> 라고 한다. 각 차원의 값 범위를 보고 &minus;128 ~ 127 의 256칸에 나눠 담는 것이다. 예를 들어 값이 &minus;1.0 ~ 1.0 사이라면 0.0078 간격으로 쪼갠다.</p>
+<p>간단하고, 꽤 잘 통한다. 임베딩은 어차피 뒷자리 소수점이 의미를 갖지 않는 경우가 많기 때문이다. <strong>그래서 실무에서 가장 먼저 시도해볼 것이 int8</strong> 이다. 4배를 거의 공짜로 얻는다.</p>
+
+<h3>PQ : 숫자가 아니라 조각을 바꾼다</h3>
+<p>4배로 부족하면 접근을 바꿔야 한다. <strong>곱 양자화(Product Quantization, PQ)</strong> 는 숫자 하나하나를 줄이는 대신, <strong>여러 숫자를 묶어 번호 하나로 바꾼다.</strong></p>
+
+<div class="vd-fig">
+  <svg viewBox="0 0 440 230" width="440" role="img" xmlns="http://www.w3.org/2000/svg"><title>벡터를 조각으로 나눠 각 조각을 코드북 번호 하나로 바꾸는 그림</title><defs><marker id="pqa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill: currentColor"/></marker></defs><text x="20" y="18" style="fill: currentColor" font-size="10">원본 벡터 &#160; 768차원 &#215; 4바이트 = 3,072바이트</text><rect x="20" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="70" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="120" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="170" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="220" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="270" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="320" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="370" y="26" width="48" height="24" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><rect x="18.5" y="22" width="99" height="32" fill="none" style="stroke: currentColor; opacity: .6" stroke-width="1.2" stroke-dasharray="3 2"/><text x="69" y="68" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">조각 1</text><rect x="118.5" y="22" width="99" height="32" fill="none" style="stroke: currentColor; opacity: .6" stroke-width="1.2" stroke-dasharray="3 2"/><text x="169" y="68" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">조각 2</text><rect x="218.5" y="22" width="99" height="32" fill="none" style="stroke: currentColor; opacity: .6" stroke-width="1.2" stroke-dasharray="3 2"/><text x="269" y="68" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">조각 3</text><rect x="318.5" y="22" width="99" height="32" fill="none" style="stroke: currentColor; opacity: .6" stroke-width="1.2" stroke-dasharray="3 2"/><text x="369" y="68" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">조각 4</text><text x="426" y="42" style="fill: currentColor; opacity: .6" font-size="11">...</text><line x1="220.0" y1="86" x2="220.0" y2="110" style="stroke: currentColor" stroke-width="1.2" marker-end="url(#pqa)"/><text x="228.0" y="102" style="fill: currentColor; opacity: .6" font-size="9">조각마다 가장 가까운 중심을 찾는다</text><text x="20" y="118" style="fill: currentColor" font-size="10">조각별 코드북 &#160; 각 256개 중심</text><rect x="20" y="122" width="94" height="26" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><text x="67" y="139" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">0 ~ 255</text><rect x="120" y="122" width="94" height="26" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><text x="167" y="139" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">0 ~ 255</text><rect x="220" y="122" width="94" height="26" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><text x="267" y="139" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">0 ~ 255</text><rect x="320" y="122" width="94" height="26" fill="none" style="stroke: currentColor; opacity: .35" stroke-width="1"/><text x="367" y="139" style="fill: currentColor; opacity: .6" font-size="9" text-anchor="middle">0 ~ 255</text><line x1="220.0" y1="152" x2="220.0" y2="172" style="stroke: currentColor" stroke-width="1.2" marker-end="url(#pqa)"/><rect x="20" y="176" width="94" height="24" fill="none" style="stroke: currentColor" stroke-width="1.4"/><text x="67" y="192" style="fill: currentColor" font-size="11" text-anchor="middle">17</text><rect x="120" y="176" width="94" height="24" fill="none" style="stroke: currentColor" stroke-width="1.4"/><text x="167" y="192" style="fill: currentColor" font-size="11" text-anchor="middle">204</text><rect x="220" y="176" width="94" height="24" fill="none" style="stroke: currentColor" stroke-width="1.4"/><text x="267" y="192" style="fill: currentColor" font-size="11" text-anchor="middle">3</text><rect x="320" y="176" width="94" height="24" fill="none" style="stroke: currentColor" stroke-width="1.4"/><text x="367" y="192" style="fill: currentColor" font-size="11" text-anchor="middle">91</text><text x="426" y="192" style="fill: currentColor; opacity: .6" font-size="11">...</text><text x="20" y="226" style="fill: currentColor" font-size="10">조각당 1바이트 &#215; 96조각 = <tspan style="fill: currentColor">96바이트</tspan></text></svg>
+  <div class="vd-cap">768개 숫자가 96개 번호가 된다</div>
+</div>
+
+<p>과정은 이렇다.</p>
+<p>
+  &#x00B7; 768차원을 <strong>96조각</strong>으로 자른다. 한 조각은 8차원<br>
+  &#x00B7; 조각 자리마다 따로 k-means 를 돌려 <strong>중심 256개</strong>를 구해둔다 (코드북)<br>
+  &#x00B7; 어떤 벡터의 1번 조각이 코드북의 17번 중심에 가장 가까우면, 그 조각을 <strong>17</strong> 이라고만 적는다
+</p>
+<p>256개 중 하나이므로 <strong>1바이트</strong>면 된다. 조각이 96개니까 벡터 하나가 96바이트다.</p>
+
+<pre>
+3,072바이트  ->  96바이트      32배
+</pre>
+
+<p>3장의 IVF 에서 쓴 k-means 가 여기서 다시 나온다. 다만 IVF 는 <strong>벡터 전체</strong>를 묶어 구역을 나눴고, PQ 는 <strong>차원의 일부</strong>를 묶어 값을 대신한다. 같은 도구를 다른 데 쓰는 것이다.</p>
+
+<p>코드북도 저장해야 하지만 양이 적다.</p>
+
+<pre>
+96조각 &#215; 256중심 &#215; 8차원 &#215; 4바이트 = 768 KiB
+</pre>
+
+<p>그리고 이건 <strong>벡터가 몇 개든 고정</strong>이다. 1억 개여도 768 KiB 다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>방식</th><th>벡터 1개</th><th>100만 개</th><th>1억 개</th><th>절약</th></tr></thead>
+  <tbody>
+    <tr><td>float32 원본</td><td>3,072 B</td><td>2.86 GiB</td><td>286.1 GiB</td><td>&#8212;</td></tr>
+    <tr><td>float16</td><td>1,536 B</td><td>1.43 GiB</td><td>143.1 GiB</td><td>2배</td></tr>
+    <tr><td>int8 (SQ)</td><td>768 B</td><td>0.72 GiB</td><td>71.5 GiB</td><td>4배</td></tr>
+    <tr><td><strong>PQ (96조각)</strong></td><td><strong>96 B</strong></td><td><strong>0.09 GiB</strong></td><td><strong>8.9 GiB</strong></td><td><strong>32배</strong></td></tr>
+  </tbody>
+</table>
+
+<p>286기가가 8.9기가가 됐다. 이제 장비 한 대에 올라간다.</p>
+
+<h3>압축했는데 거리를 어떻게 재는가</h3>
+<p>벡터가 번호 96개로 바뀌었다. 질의와의 거리를 재려면 원래 벡터로 되돌려야 할 것 같은데, 그러면 압축한 의미가 없다.</p>
+<p>되돌리지 않는 방법이 있다. <strong>질의는 원본 그대로 두고, 저장된 쪽만 코드로 둔다.</strong> 이걸 비대칭 거리 계산이라고 한다.</p>
+<p>질의가 들어오면 <strong>먼저 표를 하나 만든다.</strong></p>
+
+<pre>
+질의의 1번 조각 &#8212; 코드북 1번의 중심 256개까지의 거리를 미리 계산
+질의의 2번 조각 &#8212; 코드북 2번의 중심 256개까지의 거리를 미리 계산
+...
+  96 &#215; 256 = 24,576 개의 거리. 질의당 딱 한 번
+</pre>
+
+<p>이 표가 있으면 후보 벡터의 거리는 <strong>더하기만으로</strong> 나온다.</p>
+
+<pre>
+후보의 코드가 [17, 204, 3, 91, ...] 이면
+  표[1][17] + 표[2][204] + 표[3][3] + 표[4][91] + ...
+</pre>
+
+<p>곱셈이 없다. <strong>조회 96번과 덧셈 96번</strong>이 전부다. 원본이라면 768번의 곱셈-덧셈이 필요했다.</p>
+<p>그래서 PQ 는 메모리만 줄이는 게 아니라 <strong>거리 계산도 빠르다.</strong> 메모리가 줄면 캐시에도 더 많이 들어가서 실제 체감은 더 커진다.</p>
+
+<h3>그럼 정확도는 어떻게 되는가</h3>
+<p>8차원을 256개 중 하나로 뭉갰으니 정보가 사라진다. 얼마나 사라지는지 직접 재봤다.</p>
+<p>64차원 벡터 3,000개를 8조각 &times; 64중심으로 압축했다 (32배). 질의 100개로 측정한 결과다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>PQ 코드만으로</th><th>적중률</th></tr></thead>
+  <tbody>
+    <tr><td>1등을 그대로 맞춤</td><td><strong>5.0%</strong></td></tr>
+    <tr><td>상위 10개 안에 진짜 1등이 있음</td><td>23.0%</td></tr>
+    <tr><td>상위 100개 안에 진짜 1등이 있음</td><td><strong>98.0%</strong></td></tr>
+  </tbody>
+</table>
+
+<p>첫 줄만 보면 쓸 수 없는 수준이다. 1등을 5.0퍼센트밖에 못 맞춘다.</p>
+<p>그런데 마지막 줄을 보자. <strong>상위 100개 안에는 98.0퍼센트 들어 있다.</strong></p>
+<p>여기서 쓸 방법이 나온다.</p>
+
+<h3>재순위 : 좁힌 다음 제대로 잰다</h3>
+<p>PQ 는 <strong>1등을 고르는 데는 서툴지만 후보를 좁히는 데는 거의 완벽하다.</strong> 그러면 역할을 나누면 된다.</p>
+<p>
+  &#x00B7; <strong>1단계</strong> &#8212; PQ 코드로 100만 개를 훑어 상위 100개를 추린다. 빠르고 부정확하다<br>
+  &#x00B7; <strong>2단계</strong> &#8212; 그 100개만 <strong>원본 벡터</strong>로 정확히 재서 다시 줄 세운다
+</p>
+<p>2단계에서 100개만 보면 되므로 원본 벡터를 디스크에서 읽어와도 괜찮다. 100번의 임의 접근은 감당할 수 있다. <strong>압축본은 메모리에, 원본은 디스크에</strong> 두는 구조가 여기서 나온다.</p>
+<p>이 방식이 이번 장을 요약한다. 정확한 것을 포기한 게 아니라, <strong>정확한 계산을 할 대상을 줄인 것</strong>이다. 2장에서 "정확함을 조금 포기한다" 고 했던 것이 여기서 꽤 회수된다.</p>
+
+<p class="content-status">※ 위 측정은 64차원짜리 작은 실험이고 압축률도 공격적이다. 실제 임베딩과 잘 학습된 코드북에서는 1등 적중률이 이보다 훨씬 높다. 여기서 봐야 할 것은 숫자 자체가 아니라 <strong>"1등은 못 맞춰도 상위권에는 넣는다"</strong> 는 모양이다.</p>
+
+<h3>섞어 쓴다</h3>
+<p>지금까지 본 것들은 서로 배타적이지 않다. 실무에서는 조합해서 쓴다.</p>
+
+<table class="table table-sm table-bordered">
+  <thead><tr><th>조합</th><th>성격</th></tr></thead>
+  <tbody>
+    <tr><td><strong>HNSW</strong> (원본)</td><td>가장 정확하고 가장 많이 먹는다. 100만 건 정도면 이걸로 충분하다</td></tr>
+    <tr><td><strong>HNSW + SQ</strong></td><td>int8 로 4배 줄인다. 손실이 작아 먼저 시도할 조합</td></tr>
+    <tr><td><strong>IVF + PQ</strong></td><td>IVF 로 구역을 좁히고 그 안에서 PQ 코드로 비교. 대용량의 기본형</td></tr>
+    <tr><td><strong>IVFPQ + 재순위</strong></td><td>위에 2단계를 더한 것. 메모리와 정확도를 같이 잡는다</td></tr>
+  </tbody>
+</table>
+
+<p>HNSW 는 간선까지 들고 있어야 한다는 점도 기억해두자. 이웃 수 <code>M</code> 이 16이면 맨 아래층에서만 벡터당 32개의 이웃 번호를 저장하고, 번호 하나가 4바이트라 <strong>128바이트</strong>가 추가로 든다. 위층까지 합치면 더 늘어난다.</p>
+<p>그래서 PQ 로 벡터를 96바이트까지 줄여놔도 <strong>간선이 벡터보다 커지는</strong> 상황이 생긴다. 이쯤 되면 HNSW 대신 IVF 를 고르게 된다. 4장에서 "메모리가 빠듯하면 IVF" 라고 한 이유가 여기 있다.</p>
+
+<h3>여기까지 요약</h3>
+<p>
+  &#x00B7; 벡터는 메모리에 있어야 한다. 그래프 탐색은 다음에 읽을 곳을 미리 알 수 없다<br>
+  &#x00B7; int8 (SQ) 은 4배를 거의 공짜로 준다. 먼저 시도할 것<br>
+  &#x00B7; PQ 는 차원을 조각내 각 조각을 코드북 번호로 바꾼다. 32배<br>
+  &#x00B7; 거리는 질의당 한 번 만든 표를 조회해 더하기만 한다. 곱셈이 없다<br>
+  &#x00B7; PQ 단독으로는 1등을 못 맞추지만 상위권에는 넣는다<br>
+  &#x00B7; 그래서 PQ 로 좁히고 원본으로 다시 재는 재순위를 쓴다<br>
+  &#x00B7; HNSW 는 간선 메모리가 따로 든다. 압축할수록 간선 비중이 커진다
+</p>
+
+<div class="ex">
+  <h4 class="ex-h">연습문제</h4>
+  <ol>
+    <li>
+      <p>1,000만 개의 1536차원 임베딩을 올리려 한다. float32, int8, PQ(192조각) 각각 몇 GiB 인가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <pre>float32   1536 &#215; 4 = 6,144 B  &#215; 10,000,000 =  57.2 GiB
+int8      1536 &#215; 1 = 1,536 B  &#215; 10,000,000 =  14.3 GiB
+PQ              192조각 = 192 B  &#215; 10,000,000 =   1.8 GiB</pre>
+        <p>float32 로는 장비를 고르기 시작해야 하지만 PQ 면 노트북에도 올라간다.</p>
+        <p>참고로 1536차원을 192조각으로 자르면 조각당 8차원이다. 조각을 더 잘게 자를수록(조각 수가 많을수록) 정확하고 메모리를 더 쓴다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>PQ 가 "1등 적중률은 낮은데 상위 100 적중률은 높다" 는 것이 왜 쓸모 있는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>역할을 나눌 수 있기 때문이다. <strong>PQ 에게 정답을 고르라고 하지 않고, 정답이 들어 있는 작은 집합을 만들라고 시킨다.</strong></p>
+        <p>그 집합이 100개라면 원본 벡터로 정확히 재는 비용이 100번밖에 안 든다. 100만 번 대신 100번이다.</p>
+        <p>최종 정확도는 <strong>PQ 의 1등 적중률이 아니라 상위 100 적중률</strong>에 가까워진다. 1단계가 정답을 떨어뜨리지만 않으면 2단계가 바로잡기 때문이다.</p>
+        <p>반대로 말하면 <strong>1단계에서 놓친 건 영원히 못 찾는다.</strong> 그래서 1단계의 후보 수를 몇 개로 할지가 중요한 손잡이가 된다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>PQ 로 압축한 벡터와 질의의 거리를 잴 때, 왜 압축본을 원래 벡터로 되돌리지 않는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>되돌리면 <strong>압축한 의미가 없어진다.</strong> 후보마다 768개 실수를 복원해 메모리에 펼쳐야 하고, 거리 계산도 768번의 곱셈-덧셈이 된다.</p>
+        <p>대신 <strong>질의 쪽만 원본으로 두고</strong> 코드북 중심까지의 거리를 미리 표로 만든다. 그러면 후보 거리는 표 조회 96번 + 덧셈 96번이다.</p>
+        <pre>복원해서 계산 : 768번의 곱셈-덧셈
+표를 쓰면      :  96번의 조회 + 덧셈</pre>
+        <p>표 만드는 비용(96 &#215; 256 = 24,576번)은 <strong>질의당 한 번</strong>이라 후보가 많아질수록 희석된다. 후보가 1만 개면 한 개당 2.5번 꼴이다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>100만 개 &#215; 768차원을 HNSW(<code>M</code>=16)로 올린다. 벡터와 간선 중 어느 쪽이 더 큰가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><strong>원본이면 벡터가, PQ 를 쓰면 간선이 더 크다.</strong></p>
+        <pre>벡터 (float32) : 768 &#215; 4 = 3,072 B
+벡터 (PQ 96조각) :           96 B
+간선 (맨 아래층) : 32 &#215; 4 =   128 B  (+ 위층)</pre>
+        <p>원본에서는 간선이 4% 수준이라 신경 쓸 게 없다. 그런데 PQ 로 96바이트까지 줄이면 <strong>간선이 벡터보다 커진다.</strong></p>
+        <p>그래서 압축을 세게 할수록 HNSW 의 이점이 줄어든다. 이 지점에서 IVF 로 갈아타는 판단이 나온다. IVF 는 간선을 저장하지 않기 때문이다.</p>
+      </div></details>
+    </li>
+  </ol>
+</div>
+
+<h3>여기까지 온 길</h3>
+<p>다섯 편이 끝났다.</p>
+<p>
+  &#x00B7; <strong>1장</strong> 텍스트를 벡터로 바꾸고 거리로 비슷함을 잰다<br>
+  &#x00B7; <strong>2장</strong> 고차원에서는 모든 점이 비슷하게 멀어서 기존 인덱스가 안 통한다<br>
+  &#x00B7; <strong>3장</strong> IVF &#8212; 구역을 나눠두고 일부만 본다<br>
+  &#x00B7; <strong>4장</strong> HNSW &#8212; 이어두고 걸어간다<br>
+  &#x00B7; <strong>5장</strong> 양자화 &#8212; 벡터 자체를 줄이고, 좁힌 뒤 다시 정확히 잰다
+</p>
+<p>전부 같은 문제를 다르게 공격한 것이다. <strong>전부 보지 않고 답을 찾는다.</strong> 2장에서 정확함을 포기하기로 한 뒤로, 나머지는 어떻게 하면 덜 포기할 수 있는지에 관한 이야기였다.</p>
+
+</div>

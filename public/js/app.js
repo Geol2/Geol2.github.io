@@ -19,7 +19,8 @@
       name: 'Linear Algebra',
       children: [
         { name: '1. 벡터', file: '20261027.html' },
-        { name: '2. 가우스 소거법과 LU', file: '20250201.html' }
+        { name: '2. 가우스 소거법과 LU', file: '20250201.html' },
+        { name: '3. 선형결합과 span', file: '20261223.html' }
       ]
     },
     {
@@ -48,7 +49,8 @@
         { name: '1. 벡터 DB란 무엇인가', file: 'vectordb/20261211.html' },
         { name: '2. 인덱스가 왜 필요한가', file: 'vectordb/20261221.html' },
         { name: '3. IVF — 구역으로 나누기', file: 'vectordb/20261221-2.html' },
-        { name: '4. HNSW — 그래프로 걷기', file: 'vectordb/20261221-3.html' }
+        { name: '4. HNSW — 그래프로 걷기', file: 'vectordb/20261221-3.html' },
+        { name: '5. 메모리와 양자화', file: 'vectordb/20261223.html' }
       ]
     },
     {

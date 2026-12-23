@@ -79,4 +79,47 @@
 
 <p class="content-status">※ 벡터의 길이와 내적은 아직 필요하지 않아 뒤로 미룬다. 직교성과 최소제곱을 다룰 때 나온다.</p>
 
+<div class="ex">
+  <h4 class="ex-h">연습문제</h4>
+  <ol>
+    <li>
+      <p><code>v = (3, 1)</code>, <code>w = (1, 2)</code> 일 때 <code>v + w</code> 와 <code>2v &#8722; w</code> 를 구하고, 각각 어디에 도착하는지 말해보자.</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <pre>v + w  = (3+1, 1+2)     = (4, 3)
+2v - w = (6-1, 2-2)     = (5, 0)</pre>
+<p><code>v + w</code> 는 v 만큼 간 뒤 그 자리에서 w 만큼 더 간 곳이다. 꼬리를 머리에 붙이는 그림 그대로다.</p>
+<p><code>2v &#8722; w</code> 에서 <code>&#8722;w</code> 는 w 의 반대 방향이다. v 방향으로 두 배 간 뒤 w 반대로 한 번 가면 (5, 0), 즉 x축 위에 정확히 떨어진다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p><code>3v</code> 와 <code>&#8722;3v</code> 는 <code>v</code> 와 무엇이 같고 무엇이 다른가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><strong>3v</strong> &#8212; 방향은 그대로, 길이만 3배.</p>
+<p><strong>&#8722;3v</strong> &#8212; 길이는 3배인데 <strong>방향이 정반대</strong>다.</p>
+<p>둘 다 <code>v</code> 가 가리키는 <strong>직선 위</strong>를 벗어나지 않는다는 점이 같다. 스칼라배로는 아무리 해도 그 직선 밖으로 못 나간다. 이게 다음 장들에서 span 이라는 이름으로 다시 나온다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p><code>v = (1, 2)</code> 하나만 가지고 <code>(3, 6)</code> 에 갈 수 있는가? <code>(3, 5)</code> 는?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p><code>(3, 6)</code> 은 <strong>갈 수 있다.</strong> <code>3v = (3, 6)</code> 이다.</p>
+<p><code>(3, 5)</code> 는 <strong>갈 수 없다.</strong> x 를 3 으로 맞추려면 3배를 해야 하는데 그러면 y 가 6 이 되어버린다. 두 조건을 동시에 만족하는 배수가 없다.</p>
+<p>벡터 하나로 갈 수 있는 곳은 <code>y = 2x</code> 라는 직선 위뿐이고, <code>(3, 5)</code> 는 그 위에 없다.</p>
+      </div></details>
+    </li>
+    <li>
+      <p>왜 덧셈과 스칼라배 <strong>둘뿐</strong>인가? 벡터끼리 곱하는 연산은 왜 기본 연산에 안 들어가는가?</p>
+      <details><summary>답 보기</summary><div class="ex-a">
+        <p>"선형" 이라는 말이 바로 이 둘만 쓴다는 뜻이기 때문이다. 선형대수가 다루는 모든 것(연립방정식, 행렬, 변환)이 이 두 연산의 조합으로 표현된다.</p>
+<p>벡터끼리 곱하는 연산이 없는 건 아니다. 내적과 외적이 있다. 다만 성격이 다르다.</p>
+<p>
+  &#x00B7; <strong>내적</strong> 은 벡터 둘을 받아 <em>숫자</em> 를 돌려준다. 벡터가 안 나온다<br>
+  &#x00B7; <strong>외적</strong> 은 3차원에서만 정의되고 교환법칙도 안 맞는다
+</p>
+<p>즉 "벡터를 받아 벡터를 돌려주면서 어느 차원에서나 똑같이 쓸 수 있는" 연산은 덧셈과 스칼라배뿐이다. 그래서 이 둘이 바닥이 된다.</p>
+      </div></details>
+    </li>
+  </ol>
+</div>
+
 </div>
